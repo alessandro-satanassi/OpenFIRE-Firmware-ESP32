@@ -22,6 +22,11 @@
 #include "OpenFIRE_Wireless_Scope.h"
 #include "OpenFIRE_Scope_Decoder.h"
 
+#if defined(SCOPE_VIDEO_DEBUG) && defined(SCOPE_VIDEO_DEBUG_USB)
+#define SCOPE_VIDEO_DEBUG_USB_ON
+#include "driver/usb_serial_jtag.h"
+#endif // SCOPE_VIDEO_DEBUG && SCOPE_VIDEO_DEBUG_USB
+
 // EN: From the main: state of the display (Command of the S3) and roll of the lightgun.
 // IT: Dal main: stato del display (Comando dell'S3) e roll della lightgun.
 extern volatile bool   scope_display_on;
@@ -61,6 +66,10 @@ static uint32_t d_frames = 0, d_slices = 0, d_corrupt = 0, d_old = 0, d_dup = 0,
 static uint32_t d_startMs = 0, d_endMs = 0, d_rx0 = 0, d_full0 = 0, d_bad0 = 0, d_rx1 = 0, d_full1 = 0, d_bad1 = 0;
 static char     d_mem[32] = "MEM ?";   // state of the memory of the video / stato della memoria del video
 #endif // SCOPE_VIDEO_DEBUG
+#ifdef SCOPE_VIDEO_DEBUG_USB_ON
+static uint32_t d_dmaUs = 0;          // rotation waiting for a free output band (DMA of the panel) / rotazione in attesa di una fascia di uscita libera (DMA del pannello)
+static bool     d_usbOn = false;      // USB driver installed / driver USB installato
+#endif // SCOPE_VIDEO_DEBUG_USB_ON
 
 // ===================================================================================
 // PANEL LOCK / BLOCCO DEL PANNELLO
@@ -120,10 +129,20 @@ static bool outIdle() { return g_qCount == 0 && g_inflight < 0; }
 static void outFlush() { while (!outIdle()) outPump(); }
 
 static uint8_t outFreeBuffer() {
+  #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+  // EN: The same, timing only the wait with all the bands busy (DMA of the panel). / IT: lo stesso, cronometrando solo l'attesa con tutte le fasce occupate (DMA del pannello).
+  for (uint8_t b = 0; b < g_nOut; b++) if (!g_bufBusy[b]) return b;
+  const uint32_t w0 = micros();
+  for (;;) {
+    outPump();
+    for (uint8_t b = 0; b < g_nOut; b++) if (!g_bufBusy[b]) { d_dmaUs += micros() - w0; return b; }
+  }
+  #else
   for (;;) {
     for (uint8_t b = 0; b < g_nOut; b++) if (!g_bufBusy[b]) return b;
     outPump();   // all busy: waits for the DMA / tutti occupati: aspetta il DMA
   }
+  #endif // SCOPE_VIDEO_DEBUG_USB_ON
 }
 
 // EN: Roll of the image from the roll received, once per frame (see SCOPE_ROLL_ZERO_ZONE in the .h).
@@ -281,6 +300,9 @@ static void showFrame() {
   if (!g_active) {
     #ifdef SCOPE_VIDEO_DEBUG
     d_frames = d_slices = d_corrupt = d_old = d_dup = d_black = d_decUs = d_rotUs = d_rotMax = 0;
+    #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+    d_dmaUs = 0;
+    #endif // SCOPE_VIDEO_DEBUG_USB_ON
     d_startMs = millis();
     d_rx0 = WirelessScope.video_rx_slices;
     d_full0 = WirelessScope.video_rx_full;
@@ -395,6 +417,23 @@ static void processPending(const int *pend, int n) {
 // EN: Taken at the first pairing: table of the frame in the fixed array, then the output bands of 3.75 KB (DMA
 //     memory): 2 always, the others (up to SCOPE_VIDEO_OUT_SLICES) only while SCOPE_VIDEO_HEAP_MARGIN stays free for
 //     the Wi-Fi. They are kept until the reset.
+#ifdef SCOPE_VIDEO_DEBUG_USB_ON
+// EN: ESP-IDF driver, not Serial (not started anywhere in the scope). Installed only after the output bands: the video
+//     takes its memory first, as without this debug, and the driver what is left (about 1.5 KB).
+// IT: Driver ESP-IDF, non Serial (non avviato da nessuna parte nel mirino). Installato solo dopo le fasce di uscita: il
+//     video prende prima la sua memoria, come senza questo debug, e il driver quella che resta (circa 1,5 KB).
+static void usbDebugBegin() {
+  if (!usb_serial_jtag_is_driver_installed()) {
+    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    cfg.rx_buffer_size = 256;
+    cfg.tx_buffer_size = 512;   // two lines / due righe
+    d_usbOn = usb_serial_jtag_driver_install(&cfg) == ESP_OK;
+  } else {
+    d_usbOn = true;
+  }
+}
+#endif // SCOPE_VIDEO_DEBUG_USB_ON
+
 // IT: Presa al primo abbinamento: tabella del frame nell'array fisso, poi le fasce di uscita da 3,75 KB (memoria DMA):
 //     2 sempre, le altre (fino a SCOPE_VIDEO_OUT_SLICES) solo se restano liberi SCOPE_VIDEO_HEAP_MARGIN per il Wi-Fi.
 //     Restano fino al reset.
@@ -427,6 +466,9 @@ static bool allocBuffers() {
   g_nOut = n;
   for (uint8_t i = 0; i < n; i++) g_bufBusy[i] = false;
   g_buffers = true;
+  #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+  usbDebugBegin();
+  #endif // SCOPE_VIDEO_DEBUG_USB_ON
   return true;
 }
 
@@ -494,6 +536,29 @@ static void debugStats() {
            (unsigned long)((g_active ? WirelessScope.video_rx_bad : d_bad1) - d_bad0));
   // EN: buffers taken: output bands and free memory now (KB). / IT: buffer presi: fasce di uscita e memoria libera ora (KB).
   if (g_buffers) snprintf(d_mem, sizeof(d_mem), "MEM OK O%u H%u", g_nOut, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+
+  #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+  // EN: The same numbers on the USB, also during the video; the bytes from the PC (e.g. WHOAMI of the daemon that tries
+  //     the port) are thrown away, so that its writes never wait.
+  // IT: Gli stessi numeri sulla USB, anche durante il video; i byte dal PC (per esempio WHOAMI del demone che prova la
+  //     porta) si buttano, cosi' le sue scritture non aspettano mai.
+  if (d_usbOn) {
+    static char u[256];
+    static uint8_t junk[64];
+    const int n = snprintf(u, sizeof(u),
+        "SCOPE;MS=%lu;ACT=%u;SES=%u;FPS=%lu;FR=%lu;COR=%lu;OLD=%lu;DUP=%lu;BLK=%lu;DEC=%lu;ROT=%lu;DMA=%lu;RM=%lu;RX=%lu;FULL=%lu;BAD=%lu;HEAP=%u\r\n",
+        (unsigned long)now, (unsigned)g_active, (unsigned)g_session,
+        (unsigned long)(ms ? (uint64_t)d_frames * 1000 / ms : 0), (unsigned long)d_frames,
+        (unsigned long)d_corrupt, (unsigned long)d_old, (unsigned long)d_dup, (unsigned long)d_black,
+        (unsigned long)(d_frames ? d_decUs / d_frames : 0), (unsigned long)(d_frames ? d_rotUs / d_frames : 0),
+        (unsigned long)(d_frames ? d_dmaUs / d_frames : 0), (unsigned long)d_rotMax, (unsigned long)rx,
+        (unsigned long)((g_active ? WirelessScope.video_rx_full : d_full1) - d_full0),
+        (unsigned long)((g_active ? WirelessScope.video_rx_bad : d_bad1) - d_bad0),
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    if (n > 0 && n < (int)sizeof(u)) usb_serial_jtag_write_bytes(u, (size_t)n, 0);   // no room: the line is lost / niente posto: la riga si perde
+    for (uint8_t i = 0; i < 4 && usb_serial_jtag_read_bytes(junk, sizeof(junk), 0) > 0; i++) {}   // at most the whole ring (256) / al massimo tutto l'anello (256)
+  }
+  #endif // SCOPE_VIDEO_DEBUG_USB_ON
 
   if (g_owned || scope_logo_spin_on || !scopePanelTryLock()) return;
   if (g_panelOn) {
