@@ -82,7 +82,7 @@
 // EN: Statistics on the display, over the logo, every second (memory in KB, frames, slices, times): only while there is
 //     no video and the logo is not turning. / IT: statistiche sul display, sopra il logo, ogni secondo (memoria in KB,
 //     frame, fasce, tempi): solo mentre non c'e' video e il logo non gira.
-#define SCOPE_VIDEO_DEBUG
+//#define SCOPE_VIDEO_DEBUG
 
 // EN: Only together with SCOPE_VIDEO_DEBUG: the same statistics also on the USB of the scope (its COM port on the PC),
 //     one text line every second for a program on the PC, plus DMA (wait for the panel, part of ROT), MS and SES:
@@ -94,7 +94,7 @@
 //     SCOPE;MS=..;ACT=..;SES=..;FPS=..;FR=..;COR=..;OLD=..;DUP=..;BLK=..;DEC=..;ROT=..;DMA=..;RM=..;RX=..;FULL=..;BAD=..;HEAP=..
 //     Mai aspettata: una riga che il PC non legge si perde. I byte dal PC si buttano. Aprire la porta con DTR e RTS
 //     spenti (certe loro sequenze resettano il chip). Senza il debug sulla USB non va niente.
-#define SCOPE_VIDEO_DEBUG_USB
+//#define SCOPE_VIDEO_DEBUG_USB
 
 // EN: To call once, after the display init and before the task of the state screens.
 // IT: Da chiamare una volta, dopo l'avvio del display e prima del task delle schermate di stato.
