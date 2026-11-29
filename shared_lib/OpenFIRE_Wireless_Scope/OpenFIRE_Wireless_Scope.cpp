@@ -55,19 +55,78 @@ void WirelessScope_::applyRadioSettings(wifi_interface_t ifx) {
 
 #ifdef SCOPE_DONGLE
 static void scopeVideoInit();   // video queue and task, below / coda e task del video, piu' sotto
+static void videoFlush();       // empties the video queue, below / svuota la coda del video, piu' sotto
 #endif // SCOPE_DONGLE
 
 #ifdef SCOPE
-static void scopeRxInit();   // video reception, below / ricezione del video, piu' sotto
+static void scopeRxInit();          // video reception, below / ricezione del video, piu' sotto
+static void scopeKeepaliveInit();   // keepalive, below / keepalive, piu' sotto
+
+// EN: Pair of the scope, in RAM only: BSSID and channel of its dongle, fixed until the restart of the scope.
+// IT: Coppia del mirino, solo in RAM: BSSID e canale del suo dongle, fissi fino al riavvio del mirino.
+static volatile bool     g_bound = false;
+static uint8_t           g_boundBssid[6];
+static uint8_t           g_boundCh = 0;
+static volatile uint32_t g_pairNonce = 0;   // nonce of the pairing in use, also in the keepalives / numero casuale dell'abbinamento in uso, anche nei keepalive
+
+// EN: Outcome of a connection attempt from the event, not from WiFi.status(): after WiFi.begin() the status stays
+//     WL_DISCONNECTED also while the attempt is still running. Not counted: our own disconnections (ASSOC_LEAVE) and the
+//     first failure after power on, after which Arduino-ESP32 tries again by itself once (also without automatic reconnection).
+// IT: Esito di un tentativo di collegamento dall'evento, non da WiFi.status(): dopo WiFi.begin() lo stato resta
+//     WL_DISCONNECTED anche mentre il tentativo e' ancora in corso. Non contati: i nostri scollegamenti (ASSOC_LEAVE) e il
+//     primo fallimento dopo l'accensione, dopo il quale Arduino-ESP32 riprova da solo una volta (anche senza ricollegamento automatico).
+static volatile uint32_t g_staDiscCount = 0;
+static volatile uint8_t  g_staDiscReason = 0;   // last reason, for the bench / ultima causa, per il banco
+static bool              g_arduinoRetryDone = false;
+
+// EN: Link up, from the events only: set at the address (GOT_IP), cleared at every disconnection. WiFi.status() is not
+//     enough: Arduino-ESP32 leaves it as it was after a disconnection with AUTH_EXPIRE (reason 2), so it can still say
+//     WL_CONNECTED with the link already lost. The events arrive in order: the disconnection of an old link comes
+//     always before the address of a new one.
+// IT: Collegamento attivo, solo dagli eventi: acceso all'indirizzo (GOT_IP), spento a ogni scollegamento. WiFi.status()
+//     non basta: Arduino-ESP32 lo lascia com'era dopo uno scollegamento con AUTH_EXPIRE (causa 2), quindi puo' dire
+//     ancora WL_CONNECTED con il collegamento gia' perso. Gli eventi arrivano in ordine: lo scollegamento di un
+//     collegamento vecchio arriva sempre prima dell'indirizzo di uno nuovo.
+static volatile bool     g_linkUp = false;
+// EN: Associated, from the events: esp_netif posts GOT_IP while it handles CONNECTED, so a DISCONNECTED already in the
+//     queue arrives before that GOT_IP. A late GOT_IP of a link already lost must not turn the link on.
+// IT: Associato, dagli eventi: esp_netif manda GOT_IP mentre gestisce CONNECTED, quindi un DISCONNECTED gia' in coda
+//     arriva prima di quel GOT_IP. Un GOT_IP in ritardo di un collegamento gia' perso non deve accendere il collegamento.
+static volatile bool     g_staAssoc = false;
 
 // EN: The scope leaves the dongle's network after the pairing (link lost): back to the search, the main
 //     repeats the same pairing. During the search and the pairing the disconnections are handled by connection_scope().
 // IT: Il mirino esce dalla rete del dongle dopo l'abbinamento (collegamento perso): torna alla ricerca, il main
 //     ripete lo stesso abbinamento. Durante ricerca e abbinamento gli scollegamenti li gestisce connection_scope().
 static void scopeWiFiEvent(arduino_event_id_t event, arduino_event_info_t info) {
-  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) {
+  if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    g_staAssoc = true;
+    return;
+  }
+  if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    g_linkUp = g_staAssoc;
+    return;
+  }
+  if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+  // EN: First the link, then the state: tryDongle() reads them in the opposite order. / IT: prima il collegamento, poi lo stato: tryDongle() li legge nell'ordine opposto.
+  g_staAssoc = false;
+  g_linkUp = false;
+  const uint8_t reason = info.wifi_sta_disconnected.reason;
+  if (reason != WIFI_REASON_ASSOC_LEAVE) {
+    g_staDiscReason = reason;
+    if (!g_arduinoRetryDone) g_arduinoRetryDone = true;
+    else g_staDiscCount = g_staDiscCount + 1;
+  }
+  if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) {
     WirelessScope.link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
   }
+}
+
+// EN: Our own disconnection, then a short wait: the events of the attempt just closed arrive before the next one.
+// IT: Il nostro scollegamento, poi una breve attesa: gli eventi del tentativo appena chiuso arrivano prima del prossimo.
+static void scopeDisconnect() {
+  WiFi.disconnect();
+  vTaskDelay(pdMS_TO_TICKS(50));
 }
 #endif // SCOPE
 
@@ -100,7 +159,10 @@ void WirelessScope_::begin() {
     WiFi.disconnect();
     esp_wifi_get_mac(WIFI_IF_STA, mac_local);
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_CONNECTED);
     scopeRxInit();
+    scopeKeepaliveInit();
   #endif // SCOPE
 }
 
@@ -242,43 +304,152 @@ uint8_t WirelessScope_::findBestChannel(uint8_t skipMask) {
 
 // ----------------- access point / access point -----------------
 
-// EN: Station connected to the access point, not yet confirmed. / IT: stazione collegata all'access point, non ancora confermata.
-static volatile bool     g_staConnected = false;
-// EN: Station present on the access point, confirmed or not. / IT: stazione presente sull'access point, confermata o no.
+// EN: Station on the access point (one at most): present, connected without a valid Confirm yet (2 s check), MAC, AID.
+// IT: Stazione sull'access point (al massimo una): presente, collegata senza ancora una Conferma valida (controllo dei 2 s), MAC, AID.
 static volatile bool     g_staPresent = false;
+static volatile bool     g_staConnected = false;
 static volatile uint32_t g_staConnMs = 0;
 static volatile uint16_t g_staAid = 0;
+static uint8_t           g_staMac[6];
+// EN: +1 at every association: a station that arrives while the OKs go out is not taken for the one that sent the Confirm.
+// IT: +1 a ogni associazione: una stazione che arriva mentre partono gli OK non si scambia per quella che ha mandato la Conferma.
+static volatile uint32_t g_staGen = 0;
 static bool g_eventRegistered = false;
 
-// EN: Hidden network = busy dongle: it does not answer the scopes' searches.
-//     TO BE CHECKED AT THE BENCH: changing the access point configuration must not disconnect the scope.
-// IT: Rete nascosta = dongle occupato: non risponde alle ricerche dei mirini.
-//     DA VERIFICARE AL BANCO: cambiare la configurazione dell'access point non deve scollegare il mirino.
-static void setApHidden(bool hidden) {
+// EN: Pairing, in RAM only.
+//     Candidate: Confirm accepted and OK sent, waiting for the first keepalive (the scope has read the OK).
+//     Bound: MAC of the scope and player fixed until the restart of the dongle: link_state stays PAIRED (Pn to the PC).
+//     Active: the bound scope is on the access point with a valid Confirm: only then the video goes out.
+// IT: Abbinamento, solo in RAM.
+//     Candidato: Conferma accettata e OK inviato, aspetta il primo keepalive (il mirino ha letto l'OK).
+//     Legato: MAC del mirino e giocatore fissi fino al riavvio del dongle: link_state resta PAIRED (Pn al PC).
+//     Attivo: il mirino legato e' sull'access point con una Conferma valida: solo allora parte il video.
+static volatile bool     g_candidate = false;
+static uint8_t           g_candMac[6];
+static uint32_t          g_candOkMs = 0;
+static volatile bool     g_bound = false;
+static uint8_t           g_boundMac[6];
+static volatile bool     g_peerActive = false;
+static uint32_t          g_nonce = 0;          // nonce of the Confirm in use / numero casuale della Conferma in uso
+static bool              g_pairOpen = false;   // pairing port open / porta dell'abbinamento aperta
+static bool              g_apHidePending = false;   // bound, but the network not yet hidden / legato, ma la rete non ancora nascosta
+static uint32_t          g_apHideTryMs = 0;         // last try to hide it / ultimo tentativo di nasconderla
+#define SCOPE_AP_HIDE_RETRY_MS      1000            // one try per second at most / al massimo un tentativo al secondo
+// EN: The restart of the access point may end after esp_wifi_set_config() returns: its settings are checked again
+//     at the start of the access point (event) and, separately, 1 s after the reconfiguration. Two separate requests:
+//     the event never cancels the check already planned.
+// IT: Il riavvio dell'access point puo' finire dopo il ritorno di esp_wifi_set_config(): le sue impostazioni si
+//     ricontrollano all'avvio dell'access point (evento) e, a parte, 1 s dopo la riconfigurazione. Due richieste
+//     separate: l'evento non cancella mai il controllo gia' programmato.
+#define SCOPE_AP_RESTORE_AGAIN_MS   1000
+static volatile bool     g_apRestoreNow = false;     // AP_START seen / AP_START visto
+static volatile bool     g_apRestoreLater = false;   // check 1 s after the reconfiguration / controllo 1 s dopo la riconfigurazione
+static volatile uint32_t g_apRestoreLaterMs = 0;
+static void apRestoreLater() {
+  g_apRestoreLaterMs = millis() + SCOPE_AP_RESTORE_AGAIN_MS;
+  g_apRestoreLater = true;
+}
+
+static const uint16_t SCOPE_PROTOCOLS_5G = WIFI_PROTOCOL_11A | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AC | WIFI_PROTOCOL_11AX;
+
+// EN: Settings of the access point that a restart of it may lose: read, and set again only if different.
+// IT: Impostazioni dell'access point che un suo riavvio puo' perdere: lette, e reimpostate solo se diverse.
+static void restoreApSettings() {
+  uint16_t sec = 0;
+  if (esp_wifi_get_inactive_time(WIFI_IF_AP, &sec) != ESP_OK || sec != OPENFIRE_SCOPE_AP_INACTIVE_S)
+    esp_wifi_set_inactive_time(WIFI_IF_AP, OPENFIRE_SCOPE_AP_INACTIVE_S);
+
+  wifi_protocols_t protocols = {};
+  if (esp_wifi_get_protocols(WIFI_IF_AP, &protocols) != ESP_OK || protocols.ghz_5g != SCOPE_PROTOCOLS_5G) {
+    protocols.ghz_5g = SCOPE_PROTOCOLS_5G;
+    esp_wifi_set_protocols(WIFI_IF_AP, &protocols);
+  }
+
+  wifi_bandwidths_t bandwidths = {};
+  if (esp_wifi_get_bandwidths(WIFI_IF_AP, &bandwidths) != ESP_OK || bandwidths.ghz_5g != WIFI_BW20) {
+    bandwidths.ghz_5g = WIFI_BW20;
+    esp_wifi_set_bandwidths(WIFI_IF_AP, &bandwidths);
+  }
+
+  int8_t power = 0;
+  if (esp_wifi_get_max_tx_power(&power) != ESP_OK || power != OPENFIRE_WIFI_POWER) esp_wifi_set_max_tx_power(OPENFIRE_WIFI_POWER);
+
+  wifi_ps_type_t ps;
+  if (esp_wifi_get_ps(&ps) != ESP_OK || ps != WIFI_PS_NONE) esp_wifi_set_ps(WIFI_PS_NONE);
+
+  // EN: The vendor element cannot be read back: set again. / IT: l'elemento vendor non si puo' rileggere: reimpostato.
+  esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, NULL);
+  esp_wifi_set_vendor_ie(true, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, g_scopeVendorIe);
+}
+
+// EN: The bound dongle takes the name made from the MAC of its scope and hides the network, in one reconfiguration.
+//     ESP-IDF applies it by restarting the access point: the scope is disconnected first, on purpose, and comes back
+//     straight with name, BSSID and channel known. A hidden network does not answer the generic searches of the
+//     other scopes, but it answers the directed one of its scope.
+// IT: Il dongle legato prende il nome ricavato dal MAC del suo mirino e nasconde la rete, in una sola riconfigurazione.
+//     ESP-IDF la applica riavviando l'access point: il mirino viene prima scollegato, apposta, e rientra subito
+//     con nome, BSSID e canale noti. Una rete nascosta non risponde alle ricerche generiche degli altri mirini,
+//     ma risponde a quella mirata del suo mirino.
+//     The scope is always disconnected, also if the reconfiguration fails: it comes back to the visible network (it
+//     searches its BSSID also with OPENFIRE_SCOPE_SSID) and the dongle, already bound, accepts only it. False = to be
+//     tried again with no station on the access point.
+// IT: Il mirino viene sempre scollegato, anche se la riconfigurazione fallisce: rientra nella rete visibile (cerca il
+//     suo BSSID anche con OPENFIRE_SCOPE_SSID) e il dongle, gia' legato, accetta solo lui. False = da ritentare senza
+//     stazioni sull'access point.
+static bool setApBound(const uint8_t *scopeMac) {
+  esp_wifi_deauth_sta(0);   // every station / ogni stazione
   wifi_config_t cfg = {};
-  if (esp_wifi_get_config(WIFI_IF_AP, &cfg) != ESP_OK) return;
-  if (cfg.ap.ssid_hidden == (hidden ? 1 : 0)) return;
-  cfg.ap.ssid_hidden = hidden ? 1 : 0;
-  esp_wifi_set_config(WIFI_IF_AP, &cfg);
+  if (esp_wifi_get_config(WIFI_IF_AP, &cfg) != ESP_OK) return false;
+  char ssid[OPENFIRE_SCOPE_SSID_SIZE];
+  scopeBoundSsid(ssid, scopeMac);
+  const size_t len = strlen(ssid);
+  memset(cfg.ap.ssid, 0, sizeof(cfg.ap.ssid));
+  memcpy(cfg.ap.ssid, ssid, len);
+  cfg.ap.ssid_len = (uint8_t)len;
+  cfg.ap.ssid_hidden = 1;
+  cfg.ap.authmode = WIFI_AUTH_OPEN;
+  cfg.ap.max_connection = 1;
+  const bool ok = (esp_wifi_set_config(WIFI_IF_AP, &cfg) == ESP_OK);
+  restoreApSettings();
+  apRestoreLater();
+  return ok;
 }
 
 static void scopeDongleWiFiEvent(arduino_event_id_t event, arduino_event_info_t info) {
   switch (event) {
     case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
-      memcpy(WirelessScope.mac_peer, info.wifi_ap_staconnected.mac, 6);
+      memcpy(g_staMac, info.wifi_ap_staconnected.mac, 6);
       g_staAid = info.wifi_ap_staconnected.aid;
       g_staConnMs = millis();
-      g_staConnected = true;
+      g_staGen = g_staGen + 1;
+      // EN: Also the bound scope coming back: video only after its new Confirm. / IT: anche il mirino legato che rientra: video solo dopo la sua nuova Conferma.
+      g_peerActive = false;
       g_staPresent = true;
+      // EN: Bound dongle: any other MAC goes out at once, without waiting for its Confirm.
+      // IT: Dongle legato: qualsiasi altro MAC esce subito, senza aspettare la sua Conferma.
+      if (g_bound && memcmp(g_staMac, g_boundMac, 6) != 0) {
+        g_staConnected = false;
+        esp_wifi_deauth_sta(g_staAid);
+      } else {
+        g_staConnected = true;
+      }
       break;
     case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
       g_staConnected = false;
       g_staPresent = false;
-      // EN: The scope left: the dongle is free and visible again. / IT: il mirino se n'e' andato: il dongle torna libero e visibile.
-      if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) {
-        WirelessScope.link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
-        setApHidden(false);
-      }
+      g_peerActive = false;
+      // EN: A candidate that leaves before its first keepalive: the dongle stays free and visible.
+      //     Bound: the pair stays as it is, the dongle waits only for its scope.
+      // IT: Un candidato che esce prima del suo primo keepalive: il dongle resta libero e visibile.
+      //     Legato: la coppia resta com'e', il dongle aspetta solo il suo mirino.
+      g_candidate = false;
+      break;
+    case ARDUINO_EVENT_WIFI_AP_START:
+      // EN: At every start of the access point (also free: the vendor element is needed by the channel search of the
+      //     other dongles): its settings at once, in the main loop.
+      // IT: A ogni avvio dell'access point (anche libero: l'elemento vendor serve alla ricerca del canale degli altri
+      //     dongle): le sue impostazioni subito, nel loop del main.
+      g_apRestoreNow = true;
       break;
     default:
       break;
@@ -301,14 +472,15 @@ bool WirelessScope_::startAccessPoint(uint8_t ch) {
   cfg.ap.max_connection = 1;
   esp_wifi_set_config(WIFI_IF_AP, &cfg);
 
-  // EN: During the video the scope does not transmit: the access point must not disconnect it for inactivity
-  //     (65535 s is the maximum of the API).
-  // IT: Durante il video il mirino non trasmette: l'access point non deve scollegarlo per inattivita'
-  //     (65535 s e' il massimo dell'API).
-  esp_wifi_set_inactive_time(WIFI_IF_AP, 65535);
+  // EN: The scope sends a keepalive every second, also during the video: 10 s without it (scope switched off without
+  //     leaving) and the driver removes the station. The pair stays, only the place on the access point is freed.
+  // IT: Il mirino manda un keepalive ogni secondo, anche durante il video: 10 s senza (mirino spento senza
+  //     uscire) e il driver toglie la stazione. La coppia resta, si libera solo il posto sull'access point.
+  esp_wifi_set_inactive_time(WIFI_IF_AP, OPENFIRE_SCOPE_AP_INACTIVE_S);
 
   esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, NULL);   // also after a RESCAN / anche dopo un RESCAN
   esp_wifi_set_vendor_ie(true, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, g_scopeVendorIe);
+  apRestoreLater();   // the reconfiguration above restarts the access point too / anche la riconfigurazione qui sopra riavvia l'access point
 
   esp_wifi_get_mac(WIFI_IF_AP, mac_local);
   if (!g_eventRegistered) {
@@ -323,72 +495,178 @@ bool WirelessScope_::startAccessPoint(uint8_t ch) {
 }
 
 // ----------------- pairing / abbinamento -----------------
-bool WirelessScope_::connection_scope_dongle() {
-  link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
-  setApHidden(false);
-  udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
-
-  while (true) {
-    // EN: RESCAN from the PC: the main does the new channel search. / IT: RESCAN dal PC: la nuova ricerca del canale la fa il main.
-    if (rescan_request) {
-      udp_pair.stop();
-      return false;
-    }
-
-    // EN: Connected without a Confirm for 2 s: the station is disconnected and the place is free again.
-    // IT: Collegato senza Conferma da 2 s: la stazione viene scollegata e il posto torna libero.
-    if (g_staConnected && (millis() - g_staConnMs > OPENFIRE_SCOPE_DONGLE_CONFIRM_MS)) {
-      g_staConnected = false;
-      esp_wifi_deauth_sta(g_staAid);
-    }
-
-    // EN: A packet of another length is thrown away: left unread it would stop every next parsePacket().
-    // IT: Un pacchetto di altra lunghezza si butta: lasciato non letto fermerebbe ogni parsePacket() successivo.
-    const int pairLen = udp_pair.parsePacket();
-    if (pairLen > 0 && pairLen != (int)sizeof(Scope_Pair_Msg)) udp_pair.clear();
-    if (pairLen == (int)sizeof(Scope_Pair_Msg)) {
-      Scope_Pair_Msg msg;
-      udp_pair.read((uint8_t *)&msg, sizeof(msg));
-      // EN: Only from the station waiting for its Confirm: a Confirm still in the buffer when the 2 s check
-      //     has just removed the station is ignored (otherwise the dongle would stay busy without a scope).
-      // IT: Solo dalla stazione che aspetta la sua Conferma: una Conferma ancora nel buffer quando il controllo
-      //     dei 2 s ha appena tolto la stazione viene ignorata (altrimenti il dongle resterebbe occupato senza mirino).
-      if (g_staConnected && msg.marker == OPENFIRE_SCOPE_PAIR_MARKER && msg.version == OPENFIRE_SCOPE_PAIR_VERSION &&
-          msg.type == SCOPE_PAIR_MSG::SCOPE_PAIR_CONFIRM && msg.player >= 1 && msg.player <= 4) {
-        // EN: The first valid Confirm wins: from now on the dongle is busy. / IT: vince la prima Conferma valida: da qui il dongle e' occupato.
-        player = msg.player;
-        ip_peer = udp_pair.remoteIP();
-        const uint16_t port = udp_pair.remotePort();
-        link_state = SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
-        g_staConnected = false;   // no more 2 s check / niente piu' controllo dei 2 s
-
-        msg.type = SCOPE_PAIR_MSG::SCOPE_PAIR_OK;   // same nonce and player / stesso numero casuale e giocatore
-        for (uint8_t i = 0; i < OPENFIRE_SCOPE_OK_REPEAT; i++) {
-          if (i > 0) vTaskDelay(pdMS_TO_TICKS(OPENFIRE_SCOPE_OK_INTERVAL_MS));
-          udp_pair.beginPacket(ip_peer, port);
-          udp_pair.write((const uint8_t *)&msg, sizeof(msg));
-          udp_pair.endPacket();
-        }
-        // EN: TEST: hiding the network here restarts the access point and drops the scope just paired.
-        // IT: PROVA: nascondere la rete qui riavvia l'access point e scollega il mirino appena abbinato.
-        //setApHidden(true);
-        udp_pair.stop();
-        // EN: The scope left while the OKs were going out: the event may have found the dongle not yet busy.
-        //     Back to free: the main calls connection_scope_dongle() again, which makes the network visible.
-        // IT: Il mirino e' uscito mentre partivano gli OK: l'evento puo' aver trovato il dongle non ancora occupato.
-        //     Si torna liberi: il main richiama connection_scope_dongle(), che rende di nuovo visibile la rete.
-        if (!g_staPresent) link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
-        return (link_state == SCOPE_LINK_STATE::SCOPE_LINK_PAIRED);
-      }
-    }
-    vTaskDelay(pdMS_TO_TICKS(1));
+// EN: OK 3 times to the sender of the Confirm just read: same nonce and player.
+// IT: OK 3 volte al mittente della Conferma appena letta: stesso numero casuale e giocatore.
+void WirelessScope_::pairReply(Scope_Pair_Msg msg) {
+  const IPAddress ip = udp_pair.remoteIP();
+  const uint16_t port = udp_pair.remotePort();
+  ip_peer = ip;
+  msg.type = SCOPE_PAIR_MSG::SCOPE_PAIR_OK;
+  for (uint8_t i = 0; i < OPENFIRE_SCOPE_OK_REPEAT; i++) {
+    if (i > 0) vTaskDelay(pdMS_TO_TICKS(OPENFIRE_SCOPE_OK_INTERVAL_MS));
+    udp_pair.beginPacket(ip, port);
+    udp_pair.write((const uint8_t *)&msg, sizeof(msg));
+    udp_pair.endPacket();
   }
 }
 
+// EN: One step, not blocking. The pairing port stays open: the keepalives of the scope arrive there every second.
+// IT: Un passo, non bloccante. La porta dell'abbinamento resta aperta: i keepalive del mirino arrivano li' ogni secondo.
+void WirelessScope_::pairStep() {
+  if (!g_pairOpen) g_pairOpen = udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
+
+  // EN: Times read with sign: an event that writes its time just after millis() gives a small negative difference,
+  //     not a huge one (that would remove a station just connected).
+  // IT: Tempi letti con segno: un evento che scrive il suo tempo subito dopo millis() da' una piccola differenza
+  //     negativa, non enorme (che toglierebbe una stazione appena collegata).
+  // EN: Connected without a Confirm for 2 s: the station is disconnected and the place is free again.
+  // IT: Collegato senza Conferma da 2 s: la stazione viene scollegata e il posto torna libero.
+  if (g_staConnected && (int32_t)(millis() - g_staConnMs) > OPENFIRE_SCOPE_DONGLE_CONFIRM_MS) {
+    g_staConnected = false;
+    esp_wifi_deauth_sta(g_staAid);
+  }
+
+  // EN: Candidate without its first keepalive for 3 s (OK never read, or scope gone without leaving): removed, the dongle stays free.
+  // IT: Candidato senza il suo primo keepalive da 3 s (OK mai letto, o mirino sparito senza uscire): tolto, il dongle resta libero.
+  if (g_candidate && (int32_t)(millis() - g_candOkMs) > OPENFIRE_SCOPE_CANDIDATE_MS) {
+    g_candidate = false;
+    esp_wifi_deauth_sta(g_staAid);
+  }
+
+  // EN: Settings of the access point checked again after its restart. / IT: impostazioni dell'access point ricontrollate dopo il suo riavvio.
+  if (g_apRestoreNow) {
+    g_apRestoreNow = false;
+    restoreApSettings();
+  }
+  if (g_apRestoreLater && (int32_t)(millis() - g_apRestoreLaterMs) >= 0) {
+    g_apRestoreLater = false;
+    restoreApSettings();
+  }
+
+  // EN: Bound but the network not hidden (reconfiguration failed): tried again only with no station, so the bound
+  //     scope, if it came back meanwhile on the visible network, is never disconnected for it. One try per second at
+  //     most: a reconfiguration that keeps failing does not take the CPU of the main loop.
+  // IT: Legato ma rete non nascosta (riconfigurazione fallita): si ritenta solo senza stazioni, cosi' il mirino legato,
+  //     se nel frattempo e' rientrato nella rete visibile, non viene mai scollegato per questo. Al massimo un tentativo
+  //     al secondo: una riconfigurazione che continua a fallire non prende la CPU del loop.
+  if (g_apHidePending && !g_staPresent && (int32_t)(millis() - g_apHideTryMs) >= SCOPE_AP_HIDE_RETRY_MS) {
+    g_apHideTryMs = millis();
+    g_apHidePending = !setApBound(g_boundMac);
+  }
+
+  // EN: Association at the reading of the packet: every decision below is checked against it, also after the waits
+  //     (queue mutex, OKs), so a Confirm of an old association never activates a new one.
+  // IT: Associazione alla lettura del pacchetto: ogni decisione qui sotto si controlla su di lei, anche dopo le attese
+  //     (mutex della coda, OK), cosi' una Conferma di un'associazione vecchia non attiva mai una nuova.
+  const uint32_t gen = g_staGen;
+
+  // EN: A packet of another length is thrown away: left unread it would stop every next parsePacket().
+  // IT: Un pacchetto di altra lunghezza si butta: lasciato non letto fermerebbe ogni parsePacket() successivo.
+  const int pairLen = udp_pair.parsePacket();
+  if (pairLen <= 0) return;
+  if (pairLen != (int)sizeof(Scope_Pair_Msg)) { udp_pair.clear(); return; }
+  Scope_Pair_Msg msg;
+  udp_pair.read((uint8_t *)&msg, sizeof(msg));
+  // EN: Only from the station on the access point (one at most, so its MAC is the one of the event).
+  // IT: Solo dalla stazione sull'access point (al massimo una, quindi il suo MAC e' quello dell'evento).
+  if (!g_staPresent || msg.marker != OPENFIRE_SCOPE_PAIR_MARKER || msg.version != OPENFIRE_SCOPE_PAIR_VERSION ||
+      msg.player < 1 || msg.player > 4) return;
+
+  if (msg.type == SCOPE_PAIR_MSG::SCOPE_PAIR_CONFIRM) {
+    if (g_bound) {
+      // EN: Bound: only the same MAC (checked at the connection) and the same player. A different player is refused
+      //     at once, without OK: the scope moves on, the pair of the dongle stays as it is.
+      // IT: Legato: solo lo stesso MAC (controllato al collegamento) e lo stesso giocatore. Un giocatore diverso si rifiuta
+      //     subito, senza OK: il mirino passa oltre, la coppia del dongle resta com'e'.
+      if (g_staGen != gen) return;   // Confirm of an association already gone / Conferma di un'associazione gia' finita
+      if (msg.player != player || memcmp(g_staMac, g_boundMac, 6) != 0) {
+        g_staConnected = false;
+        esp_wifi_deauth_sta(g_staAid);
+        return;
+      }
+      // EN: A new nonce (the scope comes back, also after its restart): the old slices are thrown away before the video.
+      //     The same nonce again: only the OK again.
+      // IT: Un numero casuale nuovo (il mirino rientra, anche dopo il suo riavvio): le fasce vecchie si buttano prima del video.
+      //     Lo stesso numero di nuovo: solo di nuovo l'OK.
+      if (!g_peerActive || msg.nonce != g_nonce) videoFlush();
+      if (g_staGen != gen) return;   // new association during the flush: it waits for its own Confirm / associazione nuova durante lo svuotamento: aspetta la sua Conferma
+      g_nonce = msg.nonce;
+      g_staConnected = false;   // no more 2 s check / niente piu' controllo dei 2 s
+      pairReply(msg);
+      // EN: Active only if the same association is still there: the scope may have left, or come back again, during the OKs.
+      // IT: Attivo solo se c'e' ancora la stessa associazione: il mirino puo' essere uscito, o rientrato di nuovo, durante gli OK.
+      g_peerActive = (g_staPresent && g_staGen == gen);
+      return;
+    }
+
+    if (g_candidate) {
+      // EN: The same pairing again (all the OKs lost): the OK again. / IT: lo stesso abbinamento di nuovo (OK tutti persi): di nuovo l'OK.
+      if (msg.nonce == g_nonce && msg.player == player) {
+        pairReply(msg);
+        g_candOkMs = millis();
+      }
+      return;
+    }
+
+    // EN: Free: the first valid Confirm of the station waiting for it wins; a Confirm still in the buffer when the 2 s
+    //     check has just removed the station is ignored.
+    // IT: Libero: vince la prima Conferma valida della stazione che la aspetta; una Conferma ancora nel buffer quando il
+    //     controllo dei 2 s ha appena tolto la stazione viene ignorata.
+    if (!g_staConnected || g_staGen != gen) return;
+    g_staConnected = false;
+    memcpy(g_candMac, g_staMac, 6);
+    memcpy(mac_peer, g_staMac, 6);
+    player = msg.player;
+    g_nonce = msg.nonce;
+    pairReply(msg);
+    g_candOkMs = millis();
+    // EN: Candidate only if the same association is still there: a scope that left during the OKs, replaced by
+    //     another station, is not kept (the new one waits for its own Confirm, with the 2 s check).
+    // IT: Candidato solo se c'e' ancora la stessa associazione: un mirino uscito durante gli OK, sostituito da un'altra
+    //     stazione, non si tiene (la nuova aspetta la sua Conferma, con il controllo dei 2 s).
+    g_candidate = (g_staPresent && g_staGen == gen);
+    return;
+  }
+
+  if (msg.type == SCOPE_PAIR_MSG::SCOPE_PAIR_KEEPALIVE) {
+    // EN: First keepalive of the candidate: the scope has read the OK. From here MAC and player are fixed until the
+    //     restart of the dongle. The other keepalives only keep the station alive for the driver.
+    // IT: Primo keepalive del candidato: il mirino ha letto l'OK. Da qui MAC e giocatore sono fissi fino al riavvio
+    //     del dongle. Gli altri keepalive tengono solo viva la stazione per il driver.
+    if (g_candidate && !g_bound && msg.nonce == g_nonce && msg.player == player && memcmp(g_staMac, g_candMac, 6) == 0) {
+      memcpy(g_boundMac, g_candMac, 6);
+      g_bound = true;
+      g_candidate = false;
+      link_state = SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;   // Pn to the PC from now on / Pn al PC da qui in poi
+      g_apHideTryMs = millis();
+      g_apHidePending = !setApBound(g_boundMac);
+    }
+  }
+}
+
+bool WirelessScope_::connection_scope_dongle() {
+  const uint8_t state0 = link_state;
+  while (!g_peerActive) {
+    // EN: RESCAN from the PC (only while free): the main does the new channel search.
+    // IT: RESCAN dal PC (solo da libero): la nuova ricerca del canale la fa il main.
+    if (rescan_request) return false;
+    // EN: Just bound (free -> Pn): back to the main to show it, the main calls again while the scope is not active.
+    // IT: Appena legato (libero -> Pn): si torna al main per mostrarlo, il main richiama finche' il mirino non e' attivo.
+    if (link_state != state0) return false;
+    pairStep();
+    vTaskDelay(pdMS_TO_TICKS(1));
+  }
+  return true;
+}
+
+bool WirelessScope_::peerActive() { return g_peerActive; }
+
+void WirelessScope_::pairService() { pairStep(); }
+
 // ----------------- RESCAN from the PC / RESCAN dal PC -----------------
-// EN: Never with a scope paired: an active pair is never interrupted. / IT: mai con un mirino abbinato: una coppia attiva non si interrompe mai.
+// EN: Only while free: never bound, never with a candidate. / IT: solo da libero: mai legato, mai con un candidato.
 bool WirelessScope_::requestRescan(uint8_t skipMask) {
-  if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH) return false;
+  if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH || g_bound || g_candidate) return false;
   rescan_skip_mask = skipMask;
   rescan_request = true;
   return true;
@@ -396,7 +674,7 @@ bool WirelessScope_::requestRescan(uint8_t skipMask) {
 
 bool WirelessScope_::rescanChannel() {
   rescan_request = false;
-  if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH) return false;   // a scope paired in the meantime / un mirino si e' abbinato nel frattempo
+  if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH || g_bound || g_candidate) return false;   // a scope paired in the meantime / un mirino si e' abbinato nel frattempo
   channel = findBestChannel(rescan_skip_mask);   // WAIT meanwhile: WHOAMI answers BOOT / intanto WAIT: WHOAMI risponde BOOT
   const bool ok = startAccessPoint(channel);
   rescan_count = rescan_count + 1;
@@ -447,8 +725,15 @@ static inline uint8_t videoFlags(uint8_t flags) {
 
 bool WirelessScope_::videoPush(const uint8_t *pkt, uint16_t len) {
   if (g_vqMutex == NULL || len < OPENFIRE_SCOPE_VIDEO_HEADER || len > OPENFIRE_SCOPE_VIDEO_MAX_PACKET) return false;
+  // EN: A slice of another player never enters the queue or the radio, and it is not video for the presence timer:
+  //     no DROP, it is not congestion.
+  // IT: Una fascia di un altro giocatore non entra mai nella coda ne' nella radio, e non e' video per il timer della
+  //     presenza: niente DROP, non e' congestione.
+  if (pkt[SCOPE_VIDEO_B_PLAYER] != player) return false;
   g_lastVideoMs = millis();
-  if (link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return false;   // no scope: discarded / nessun mirino: scartato
+  // EN: Scope of the pair not active (free, or bound and waiting for its scope): discarded.
+  // IT: Mirino della coppia non attivo (libero, o legato e in attesa del suo mirino): scartato.
+  if (!g_peerActive) return false;
 
   const uint16_t frame = videoFrame(pkt);
   xSemaphoreTake(g_vqMutex, portMAX_DELAY);
@@ -493,6 +778,17 @@ void WirelessScope_::videoPause() {
   g_pauseSeen = true;
 }
 
+// EN: The slices still waiting are thrown away without counting them as DROP: for the daemon a DROP is congestion
+//     of the radio, this is only the start of the video for the scope that came back.
+// IT: Le fasce ancora in attesa si buttano senza contarle come DROP: per il demone un DROP e' congestione della
+//     radio, questo e' solo l'inizio del video per il mirino rientrato.
+static void videoFlush() {
+  if (g_vqMutex == NULL) return;
+  xSemaphoreTake(g_vqMutex, portMAX_DELAY);
+  g_vqCount = 0;
+  xSemaphoreGive(g_vqMutex);
+}
+
 static bool videoPop(uint8_t *out, uint16_t *len) {
   bool ok = false;
   xSemaphoreTake(g_vqMutex, portMAX_DELAY);
@@ -527,7 +823,7 @@ static void scopeVideoTask(void *param) {
 
     // 1. EN: Video: one packet at a time to the Wi-Fi stack. / IT: video: un pacchetto alla volta allo stack Wi-Fi.
     while (videoPop(pkt, &len)) {
-      if (WirelessScope.link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) continue;   // the scope left / il mirino se n'e' andato
+      if (!g_peerActive) continue;   // the scope left / il mirino se n'e' andato
       const uint16_t frame = videoFrame(pkt);
       g_lastFrameSent = frame;
       for (uint8_t attempt = 0; attempt < OPENFIRE_SCOPE_TX_RETRY; attempt++) {
@@ -555,7 +851,7 @@ static void scopeVideoTask(void *param) {
     //    IT: Presenza: niente video dal PC per 200 ms -> solo intestazione, fascia 0xFF, ogni 200 ms.
     //        q = 1 (gioco in pausa) solo con una PAUSE negli ultimi 500 ms, altrimenti q = 0 (nessuna sorgente).
     const uint32_t now = millis();
-    if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED &&
+    if (g_peerActive &&
         now - g_lastVideoMs >= OPENFIRE_SCOPE_PRESENCE_IDLE_MS && now - lastPresenceMs >= OPENFIRE_SCOPE_PRESENCE_EVERY_MS) {
       const uint16_t frame = g_lastFrameSent;
       uint8_t presence[OPENFIRE_SCOPE_VIDEO_HEADER];
@@ -587,91 +883,232 @@ static void scopeVideoInit() {
 // ===================================================================================
 #ifdef SCOPE
 
+// EN: Directed active search of one network name on one channel, of one BSSID or of any (bssid NULL). The hidden
+//     network of a bound dongle answers only a probe with its name: a search with OPENFIRE_SCOPE_SSID finds only the
+//     free dongles. Searching the hidden name of a known BSSID, that network heard only in a beacon has no name: it is
+//     taken too, it is surely the dongle searched. Without a BSSID a network without name is never taken: it could be
+//     any hidden network nearby, and each try would cost a connection attempt. Returns how many BSSIDs went in out
+//     (at most max).
+// IT: Ricerca attiva mirata di un nome di rete su un canale, di un BSSID o di qualsiasi (bssid NULL). La rete nascosta
+//     di un dongle legato risponde solo a una probe con il suo nome: una ricerca con OPENFIRE_SCOPE_SSID trova solo i
+//     dongle liberi. Cercando il nome nascosto di un BSSID noto, quella rete sentita solo in un beacon non ha nome: si
+//     prende anche lei, e' di sicuro il dongle cercato. Senza BSSID una rete senza nome non si prende mai: potrebbe
+//     essere qualsiasi rete nascosta vicina, e ogni prova costerebbe un tentativo di collegamento. Restituisce quanti
+//     BSSID sono andati in out (al massimo max).
+#define SCOPE_SCAN_MAX              8
+#define SCOPE_BOUND_SEARCH_ROUNDS   3   // rounds of the search of a dongle still bound to this scope / giri della ricerca di un dongle ancora legato a questo mirino
+static uint8_t scopeScan(const char *ssid, uint8_t ch, const uint8_t *bssid, uint8_t out[][6], uint8_t max) {
+  const bool noNameOk = (bssid != NULL && strcmp(ssid, OPENFIRE_SCOPE_SSID) != 0);
+  const int16_t n = WiFi.scanNetworks(false, noNameOk, false, OPENFIRE_SCOPE_SCAN_MS_PER_CHANNEL, ch, ssid, bssid);
+  uint8_t k = 0;
+  for (int16_t j = 0; j < n && k < max; j++) {
+    if (WiFi.channel(j) != ch) continue;
+    const String name = WiFi.SSID(j);
+    if (name != ssid && !(noNameOk && name.length() == 0)) continue;
+    const uint8_t *b = WiFi.BSSID(j);
+    if (b == NULL || (bssid != NULL && memcmp(b, bssid, 6) != 0)) continue;
+    bool dup = false;   // the same dongle from a beacon and from a probe response / lo stesso dongle da un beacon e da una risposta alla probe
+    for (uint8_t d = 0; d < k && !dup; d++) dup = (memcmp(out[d], b, 6) == 0);
+    if (!dup) memcpy(out[k++], b, 6);
+  }
+  WiFi.scanDelete();
+  return k;
+}
+
+// EN: One dongle: connection, Confirm repeated with the same nonce until the OK, then at once the first keepalive
+//     (it tells the dongle that the OK was read). False at a refusal (event) or after 3 s without an answer.
+// IT: Un dongle: collegamento, Conferma ripetuta con lo stesso numero casuale fino all'OK, poi subito il primo keepalive
+//     (dice al dongle che l'OK e' stato letto). False a un rifiuto (evento) o dopo 3 s senza risposta.
+bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch) {
+  // EN: Bound: never another dongle, whoever calls. / IT: legato: mai un altro dongle, chiunque chiami.
+  if (g_bound && memcmp(bssid, g_boundBssid, 6) != 0) return false;
+
+  // 1. EN: Connection to that precise dongle (BSSID), fixed address, power save off.
+  //    IT: Collegamento proprio a quel dongle (BSSID), indirizzo fisso, risparmio energetico spento.
+  WiFi.config(IPAddress(OPENFIRE_SCOPE_IP), IPAddress(OPENFIRE_SCOPE_DONGLE_IP), IPAddress(OPENFIRE_SCOPE_NETMASK));
+  WiFi.setSleep(false);
+  uint32_t disc0 = g_staDiscCount;
+  g_linkUp = false;   // not connected here: only the address of this attempt turns it on / qui non collegato: lo accende solo l'indirizzo di questo tentativo
+  WiFi.begin(ssid, NULL, ch, bssid);
+  uint32_t t0 = millis();
+  while (!g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS))
+    vTaskDelay(pdMS_TO_TICKS(5));
+  if (!g_linkUp) {
+    scopeDisconnect();
+    return false;
+  }
+  // EN: Check that power save is really off once connected. / IT: verifica che il risparmio energetico sia davvero spento a collegamento avvenuto.
+  wifi_ps_type_t ps;
+  if (esp_wifi_get_ps(&ps) == ESP_OK && ps != WIFI_PS_NONE) esp_wifi_set_ps(WIFI_PS_NONE);
+
+  // 2. EN: Confirm with the player, again every second with the same nonce: the dongle answers OK again.
+  //        Paired at the first OK with the same random number; the copies are ignored. It also stops at once if the
+  //        dongle removes the scope (other player, or other scope already bound to it).
+  //    IT: Conferma con il giocatore, di nuovo ogni secondo con lo stesso numero casuale: il dongle risponde di nuovo OK.
+  //        Abbinato al primo OK con lo stesso numero casuale; le copie si ignorano. Si ferma subito anche se il
+  //        dongle toglie il mirino (altro giocatore, o altro mirino gia' legato a lui).
+  Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_CONFIRM, player, esp_random() };
+  udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
+  bool paired = false;
+  bool sent = false;
+  uint32_t lastTx = 0;
+  disc0 = g_staDiscCount;
+  t0 = millis();
+  while (!paired && g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS)) {
+    if (!sent || millis() - lastTx >= OPENFIRE_SCOPE_CONFIRM_REPEAT_MS) {
+      udp_pair.beginPacket(IPAddress(OPENFIRE_SCOPE_DONGLE_IP), OPENFIRE_SCOPE_PAIR_PORT);
+      udp_pair.write((const uint8_t *)&msg, sizeof(msg));
+      udp_pair.endPacket();
+      lastTx = millis();
+      sent = true;
+    }
+    // EN: A packet of another length is thrown away: left unread it would stop every next parsePacket().
+    // IT: Un pacchetto di altra lunghezza si butta: lasciato non letto fermerebbe ogni parsePacket() successivo.
+    const int pairLen = udp_pair.parsePacket();
+    if (pairLen > 0 && pairLen != (int)sizeof(Scope_Pair_Msg)) udp_pair.clear();
+    if (pairLen == (int)sizeof(Scope_Pair_Msg)) {
+      Scope_Pair_Msg rx;
+      udp_pair.read((uint8_t *)&rx, sizeof(rx));
+      paired = (rx.marker == OPENFIRE_SCOPE_PAIR_MARKER && rx.version == OPENFIRE_SCOPE_PAIR_VERSION &&
+                rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK && rx.nonce == msg.nonce);
+    }
+    if (!paired) vTaskDelay(pdMS_TO_TICKS(1));
+  }
+
+  // 3. EN: First keepalive at once: the OK was read. A new pairing makes the dongle hide its network and disconnect
+  //        the scope once: the main comes back here and the scope goes straight back to its dongle.
+  //    IT: Primo keepalive subito: l'OK e' stato letto. Un abbinamento nuovo fa nascondere la rete al dongle e scollegare
+  //        il mirino una volta: il main torna qui e il mirino torna subito al suo dongle.
+  if (paired) {
+    msg.type = SCOPE_PAIR_MSG::SCOPE_PAIR_KEEPALIVE;
+    g_pairNonce = msg.nonce;
+    udp_pair.beginPacket(IPAddress(OPENFIRE_SCOPE_DONGLE_IP), OPENFIRE_SCOPE_PAIR_PORT);
+    udp_pair.write((const uint8_t *)&msg, sizeof(msg));
+    udp_pair.endPacket();
+  }
+  udp_pair.stop();
+
+  if (paired) {
+    // EN: The pair is fixed at the OK, until the restart of the scope. / IT: la coppia si fissa all'OK, fino al riavvio del mirino.
+    if (!g_bound) memcpy(g_boundBssid, bssid, 6);
+    g_bound = true;
+    g_boundCh = ch;
+    channel = ch;
+    memcpy(mac_peer, bssid, 6);
+    ip_peer = IPAddress(OPENFIRE_SCOPE_DONGLE_IP);
+    link_state = SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
+    // EN: The link may have dropped while the OK was arriving: the event found the scope still searching.
+    //     PAIRED is written before reading the link, the event clears the link before reading the state: in every
+    //     order a lost link ends in SEARCH.
+    // IT: Il collegamento puo' essere caduto mentre arrivava l'OK: l'evento ha trovato il mirino ancora in ricerca.
+    //     PAIRED si scrive prima di leggere il collegamento, l'evento spegne il collegamento prima di leggere lo
+    //     stato: in qualsiasi ordine un collegamento perso finisce in SEARCH.
+    if (g_linkUp) return true;
+    link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
+  }
+  scopeDisconnect();   // disconnecting also frees the dongle / scollegandosi libera anche il dongle
+  return false;
+}
+
 bool WirelessScope_::connection_scope(uint8_t player_number) {
   player = player_number;
-  WiFi.disconnect();   // from a lost link: no connection still in progress / da un collegamento perso: nessun collegamento ancora in corso
+  scopeDisconnect();   // from a lost link: no connection still in progress / da un collegamento perso: nessun collegamento ancora in corso
 
   // EN: Every new pairing starts from zero: no slice and no pause seen. / IT: ogni nuovo abbinamento riparte da zero: nessuna fascia e nessuna pausa vista.
   video_slice_seen = false;
   video_pause_seen = false;
 
+  // EN: Name of the hidden network of a dongle bound to this scope: from its own MAC. / IT: nome della rete nascosta di un dongle legato a questo mirino: dal proprio MAC.
+  char boundSsid[OPENFIRE_SCOPE_SSID_SIZE];
+  scopeBoundSsid(boundSsid, mac_local);
+  uint8_t found[SCOPE_SCAN_MAX][6];
+
   while (true) {
     link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
 
-    // 1. EN: Active search on 36, 40, 44, 48. The probe request has no network name (wildcard): a hidden
-    //        network, that is a busy dongle, does not answer it. The first free dongle wins, not the strongest.
-    //    IT: Ricerca attiva su 36, 40, 44, 48. La probe request non ha il nome di rete (generica): una rete
-    //        nascosta, cioe' un dongle occupato, non risponde. Vince il primo dongle libero, non il piu' forte.
-    uint8_t bssid[6];
-    uint8_t ch = 0;
-    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && ch == 0; i++) {
-      const int16_t n = WiFi.scanNetworks(false, false, false, OPENFIRE_SCOPE_SCAN_MS_PER_CHANNEL, g_scopeChannels[i]);
-      for (int16_t j = 0; j < n; j++) {
-        if (WiFi.SSID(j) == OPENFIRE_SCOPE_SSID && WiFi.channel(j) == g_scopeChannels[i]) {
-          memcpy(bssid, WiFi.BSSID(j), 6);
-          ch = g_scopeChannels[i];
-          break;
-        }
+    if (g_bound) {
+      // 1. EN: Bound: only its dongle, until the restart of the scope. First straight to name, BSSID and channel known.
+      //    IT: Legato: solo il suo dongle, fino al riavvio del mirino. Prima dritto a nome, BSSID e canale noti.
+      if (tryDongle(boundSsid, g_boundBssid, g_boundCh)) return true;
+      // 2. EN: Then the same BSSID on the 4 channels, with its hidden name or with the name of a free dongle
+      //        (the dongle restarted: free and visible, maybe on another channel).
+      //    IT: Poi lo stesso BSSID sui 4 canali, con il suo nome nascosto o con il nome di un dongle libero
+      //        (il dongle si e' riavviato: libero e visibile, magari su un altro canale).
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
+        const uint8_t ch = g_scopeChannels[i];
+        if (scopeScan(boundSsid, ch, g_boundBssid, found, 1) && tryDongle(boundSsid, g_boundBssid, ch)) return true;
+        if (scopeScan(OPENFIRE_SCOPE_SSID, ch, g_boundBssid, found, 1) && tryDongle(OPENFIRE_SCOPE_SSID, g_boundBssid, ch)) return true;
       }
-      WiFi.scanDelete();
+      continue;   // never another dongle / mai un altro dongle
     }
-    if (ch == 0) continue;   // nothing found: next round / niente trovato: giro successivo
 
-    // 2. EN: Connection to that precise dongle (BSSID), fixed address, power save off.
-    //    IT: Collegamento proprio a quel dongle (BSSID), indirizzo fisso, risparmio energetico spento.
-    WiFi.config(IPAddress(OPENFIRE_SCOPE_IP), IPAddress(OPENFIRE_SCOPE_DONGLE_IP), IPAddress(OPENFIRE_SCOPE_NETMASK));
-    WiFi.setSleep(false);
-    WiFi.begin(OPENFIRE_SCOPE_SSID, NULL, ch, bssid);
-    uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS)) vTaskDelay(pdMS_TO_TICKS(5));
-    if (WiFi.status() != WL_CONNECTED) {
-      WiFi.disconnect();
-      continue;
-    }
-    // EN: Check that power save is really off once connected. / IT: verifica che il risparmio energetico sia davvero spento a collegamento avvenuto.
-    wifi_ps_type_t ps;
-    if (esp_wifi_get_ps(&ps) == ESP_OK && ps != WIFI_PS_NONE) esp_wifi_set_ps(WIFI_PS_NONE);
-
-    // 3. EN: Confirm with the player, once. / IT: Conferma con il giocatore, una volta sola.
-    Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_CONFIRM, player, esp_random() };
-    udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
-    udp_pair.beginPacket(IPAddress(OPENFIRE_SCOPE_DONGLE_IP), OPENFIRE_SCOPE_PAIR_PORT);
-    udp_pair.write((const uint8_t *)&msg, sizeof(msg));
-    udp_pair.endPacket();
-
-    // 4. EN: Paired at the first OK with the same random number; the copies are ignored. No OK within 3 s: disconnect and search again.
-    //    IT: Abbinato al primo OK con lo stesso numero casuale; le copie si ignorano. Niente OK entro 3 s: si scollega e ricerca.
-    bool paired = false;
-    t0 = millis();
-    // EN: Also stops if the dongle has already removed the scope (Confirm lost: it does so after 2 s).
-    // IT: Si ferma anche se il dongle ha gia' tolto il mirino (Conferma persa: lo fa dopo 2 s).
-    while (!paired && WiFi.status() == WL_CONNECTED && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS)) {
-      // EN: A packet of another length is thrown away: left unread it would stop every next parsePacket().
-      // IT: Un pacchetto di altra lunghezza si butta: lasciato non letto fermerebbe ogni parsePacket() successivo.
-      const int pairLen = udp_pair.parsePacket();
-      if (pairLen > 0 && pairLen != (int)sizeof(Scope_Pair_Msg)) udp_pair.clear();
-      if (pairLen == (int)sizeof(Scope_Pair_Msg)) {
-        Scope_Pair_Msg rx;
-        udp_pair.read((uint8_t *)&rx, sizeof(rx));
-        paired = (rx.marker == OPENFIRE_SCOPE_PAIR_MARKER && rx.version == OPENFIRE_SCOPE_PAIR_VERSION &&
-                  rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK && rx.nonce == msg.nonce);
+    // 3. EN: Not bound (just powered on): first a dongle still bound to this scope, by the name made from its MAC.
+    //        A dongle bound to another scope or to another player refuses it at once.
+    //    IT: Non legato (appena acceso): prima un dongle ancora legato a questo mirino, con il nome ricavato dal suo MAC.
+    //        Un dongle legato a un altro mirino o a un altro giocatore lo rifiuta subito.
+    //    EN: Bound during a try (the OK arrived, then the link dropped at once): the generic search stops here and
+    //        the next round goes to the bound branch, only to that BSSID.
+    //    IT: Legato durante un tentativo (l'OK e' arrivato, poi il collegamento e' caduto subito): la ricerca generica
+    //        si ferma qui e il giro successivo va nel ramo del legame, solo verso quel BSSID.
+    //    EN: More rounds: one directed probe per channel can be lost, and then the scope would take a free dongle
+    //        while its own one stays reserved to it.
+    //    IT: Piu' giri: una sola probe mirata per canale si puo' perdere, e allora il mirino prenderebbe un dongle
+    //        libero mentre il suo resta riservato a lui.
+    for (uint8_t r = 0; r < SCOPE_BOUND_SEARCH_ROUNDS && !g_bound; r++) {
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound; i++) {
+        const uint8_t ch = g_scopeChannels[i];
+        const uint8_t n = scopeScan(boundSsid, ch, NULL, found, SCOPE_SCAN_MAX);
+        for (uint8_t j = 0; j < n && !g_bound; j++) if (tryDongle(boundSsid, found[j], ch)) return true;
       }
-      if (!paired) vTaskDelay(pdMS_TO_TICKS(1));
     }
-    udp_pair.stop();
 
-    if (paired) {
-      channel = ch;
-      memcpy(mac_peer, bssid, 6);
-      ip_peer = IPAddress(OPENFIRE_SCOPE_DONGLE_IP);
-      link_state = SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
-      // EN: The link may have dropped while the OK was arriving: the event found the scope still searching.
-      // IT: Il collegamento puo' essere caduto mentre arrivava l'OK: l'evento ha trovato il mirino ancora in ricerca.
-      if (WiFi.status() == WL_CONNECTED) return true;
-      link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
+    // 4. EN: Then every free dongle in turn, also more than one on the same channel: a refused or silent one is
+    //        skipped and the next one is tried. A bound dongle is hidden and does not answer this search.
+    //    IT: Poi ogni dongle libero a turno, anche piu' di uno sullo stesso canale: uno che rifiuta o non risponde si
+    //        salta e si prova il successivo. Un dongle legato e' nascosto e non risponde a questa ricerca.
+    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound; i++) {
+      const uint8_t ch = g_scopeChannels[i];
+      const uint8_t n = scopeScan(OPENFIRE_SCOPE_SSID, ch, NULL, found, SCOPE_SCAN_MAX);
+      for (uint8_t j = 0; j < n && !g_bound; j++) if (tryDongle(OPENFIRE_SCOPE_SSID, found[j], ch)) return true;
     }
-    WiFi.disconnect();   // disconnecting also frees the dongle / scollegandosi libera anche il dongle
   }
+}
+
+// ===================================================================================
+// SCOPE: KEEPALIVE / MIRINO: KEEPALIVE
+// ===================================================================================
+// EN: One keepalive per second to the dongle while paired, also without video and with the display off: it keeps the
+//     station alive for the driver of the access point (10 s of silence and the dongle frees the place). Same nonce
+//     and player of the pairing: the dongle ignores the keepalives of an old pair.
+// IT: Un keepalive al secondo al dongle mentre e' abbinato, anche senza video e con il display spento: tiene viva la
+//     stazione per il driver dell'access point (10 s di silenzio e il dongle libera il posto). Stesso numero casuale
+//     e giocatore dell'abbinamento: il dongle ignora i keepalive di una coppia vecchia.
+static void scopeKeepaliveTask(void *param) {
+  int sock = -1;
+  struct sockaddr_in to = {};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(OPENFIRE_SCOPE_PAIR_PORT);
+  const uint8_t ip[4] = { OPENFIRE_SCOPE_DONGLE_IP };
+  memcpy(&to.sin_addr.s_addr, ip, 4);   // network order / ordine di rete
+
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(OPENFIRE_SCOPE_KEEPALIVE_MS));
+    if (WirelessScope.link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) continue;
+    if (sock < 0) {
+      sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+      if (sock < 0) continue;
+    }
+    const Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_KEEPALIVE,
+                                 WirelessScope.player, g_pairNonce };
+    // EN: A failed send (link just lost) is not repeated: the next one is in a second. / IT: un invio fallito (collegamento appena perso) non si ripete: il prossimo e' fra un secondo.
+    sendto(sock, &msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));
+  }
+}
+
+static void scopeKeepaliveInit() {
+  static bool started = false;
+  if (started) return;
+  started = (xTaskCreate(scopeKeepaliveTask, "scopeKeep", 2560, NULL, 2, NULL) == pdPASS);
 }
 
 // ===================================================================================

@@ -195,11 +195,15 @@ void loop()
     showScopeDongleState();
   }
 
-  // EN: Free (the scope left the network, or after a RESCAN): visible again, waits for a new pairing.
-  // IT: Libero (il mirino e' uscito dalla rete, oppure dopo un RESCAN): di nuovo visibile, aspetta un nuovo abbinamento.
-  if (WirelessScope.link_state == SCOPE_LINK_STATE::SCOPE_LINK_SEARCH) {
+  // EN: Scope of the pair not active (free, after a RESCAN, or bound and waiting for its scope): waits for it.
+  //     Active: keepalives and repeated Confirms, without blocking.
+  // IT: Mirino della coppia non attivo (libero, dopo un RESCAN, o legato e in attesa del suo mirino): lo aspetta.
+  //     Attivo: keepalive e Conferme ripetute, senza bloccare.
+  if (!WirelessScope.peerActive()) {
     showScopeDongleState();
     if (WirelessScope.connection_scope_dongle()) showScopeDongleState();
+  } else {
+    WirelessScope.pairService();
   }
 
   vTaskDelay(pdMS_TO_TICKS(1)); // Let's give the microcontroller some breathing room to avoid resets triggered by the Task Watchdog. / diamo un po' di respiro al micro per non incorrere in reset dal Task Watchdog

@@ -72,21 +72,49 @@
 #define OPENFIRE_SCOPE_DONGLE_CONFIRM_MS     2000  // dongle: no Confirm within 2 s from the connection -> frees the place / dongle: niente Conferma in 2 s dal collegamento -> libera il posto
 #define OPENFIRE_SCOPE_OK_REPEAT             3     // dongle: OK sent 3 times... / dongle: OK inviato 3 volte...
 #define OPENFIRE_SCOPE_OK_INTERVAL_MS        69    // ...69 ms apart / ...a 69 ms l'una dall'altra
+#define OPENFIRE_SCOPE_CONFIRM_REPEAT_MS     1000  // scope: Confirm repeated with the same nonce until the OK / mirino: Conferma ripetuta con lo stesso numero casuale fino all'OK
+#define OPENFIRE_SCOPE_CANDIDATE_MS          3000  // dongle: no keepalive within 3 s from the OK -> candidate dropped / dongle: niente keepalive in 3 s dall'OK -> candidato tolto
+#define OPENFIRE_SCOPE_KEEPALIVE_MS          1000  // scope: one keepalive per second, also without video / mirino: un keepalive al secondo, anche senza video
+#define OPENFIRE_SCOPE_AP_INACTIVE_S         10    // dongle: station silent for 10 s -> removed by the driver (API minimum) / dongle: stazione muta per 10 s -> tolta dal driver (minimo dell'API)
+
+// ===================================================================================
+// PAIR FIXED UNTIL THE RESTART / COPPIA FISSA FINO AL RIAVVIO
+// ===================================================================================
+// EN: After the first pairing the pair is MAC of the scope + player on the dongle, BSSID of the dongle on the scope,
+//     in RAM only: each board keeps its partner until its own restart, a lost link never breaks the pair.
+//     The bound dongle hides its network under a name made from the MAC of its scope: the scope computes the same
+//     name from its own MAC, also after its restart, and finds its dongle with a directed search.
+// IT: Dopo il primo abbinamento la coppia e' MAC del mirino + giocatore sul dongle, BSSID del dongle sul mirino,
+//     solo in RAM: ogni scheda tiene il suo partner fino al proprio riavvio, un collegamento perso non scioglie mai la coppia.
+//     Il dongle legato nasconde la rete con un nome ricavato dal MAC del suo mirino: il mirino calcola lo stesso nome
+//     dal proprio MAC, anche dopo il suo riavvio, e trova il suo dongle con una ricerca mirata.
+#define OPENFIRE_SCOPE_BOUND_SSID_PREFIX     "OF_SCOPE_"
+#define OPENFIRE_SCOPE_SSID_SIZE             33    // 32 characters + end / 32 caratteri + fine
+
+// EN: "OF_SCOPE_" + the 12 hex digits of the MAC of the scope (21 characters).
+// IT: "OF_SCOPE_" + le 12 cifre esadecimali del MAC del mirino (21 caratteri).
+static inline void scopeBoundSsid(char *out, const uint8_t *scopeMac) {
+  snprintf(out, OPENFIRE_SCOPE_SSID_SIZE, "%s%02X%02X%02X%02X%02X%02X", OPENFIRE_SCOPE_BOUND_SSID_PREFIX,
+           scopeMac[0], scopeMac[1], scopeMac[2], scopeMac[3], scopeMac[4], scopeMac[5]);
+}
 
 // ===================================================================================
 // PAIRING MESSAGES (UDP) / MESSAGGI DI ABBINAMENTO (UDP)
 // ===================================================================================
-// EN: Scope -> dongle: CONFIRM, once, with a random number and the player.
-//     Dongle -> scope: OK, 3 times, with the same random number.
-// IT: Mirino -> dongle: CONFERMA, una volta, con un numero casuale e il giocatore.
-//     Dongle -> mirino: OK, 3 volte, con lo stesso numero casuale.
+// EN: Scope -> dongle: CONFIRM with a random number and the player, repeated with the same number until the OK.
+//     Dongle -> scope: OK, 3 times, with the same random number (again at every repeated CONFIRM).
+//     Scope -> dongle: KEEPALIVE every second with the same number and player; the first one tells that the OK was read.
+// IT: Mirino -> dongle: CONFERMA con un numero casuale e il giocatore, ripetuta con lo stesso numero fino all'OK.
+//     Dongle -> mirino: OK, 3 volte, con lo stesso numero casuale (di nuovo a ogni CONFERMA ripetuta).
+//     Mirino -> dongle: KEEPALIVE ogni secondo con lo stesso numero e giocatore; il primo dice che l'OK e' stato letto.
 
 #define OPENFIRE_SCOPE_PAIR_MARKER   0x50   // 'P'
 #define OPENFIRE_SCOPE_PAIR_VERSION  1
 
 enum SCOPE_PAIR_MSG {
   SCOPE_PAIR_CONFIRM = 1,   // scope -> dongle / mirino -> dongle
-  SCOPE_PAIR_OK      = 2    // dongle -> scope / dongle -> mirino
+  SCOPE_PAIR_OK      = 2,   // dongle -> scope / dongle -> mirino
+  SCOPE_PAIR_KEEPALIVE = 3  // scope -> dongle / mirino -> dongle
 };
 
 typedef struct __attribute__ ((packed)) {
@@ -180,9 +208,16 @@ class WirelessScope_ {
   //     OPENFIRE_SCOPE_CHANNELS (per RESCAN;SKIP dal demone del PC).
   uint8_t findBestChannel(uint8_t skipMask = 0);
   bool startAccessPoint(uint8_t ch);
-  // EN: Blocking: waits for a scope's Confirm, answers OK and becomes busy. Returns false at a RESCAN request.
-  // IT: Bloccante: aspetta la Conferma di un mirino, risponde OK e diventa occupato. Torna false a una richiesta di RESCAN.
+  // EN: Blocking: waits until the scope of the pair is on the access point with a valid Confirm (the first pairing
+  //     included). Returns false at a RESCAN request or when the dongle becomes bound (to show Pn).
+  // IT: Bloccante: aspetta finche' il mirino della coppia e' sull'access point con una Conferma valida (compreso il
+  //     primo abbinamento). Torna false a una richiesta di RESCAN o quando il dongle si lega (per mostrare Pn).
   bool connection_scope_dongle();
+  // EN: true with the scope of the pair present and confirmed: video on. / IT: true con il mirino della coppia presente e confermato: video acceso.
+  bool peerActive();
+  // EN: Not blocking, from the main loop while active: keepalives, repeated Confirm, a foreign Confirm.
+  // IT: Non bloccante, dal loop del main mentre e' attivo: keepalive, Conferma ripetuta, una Conferma estranea.
+  void pairService();
 
   // EN: RESCAN;SKIP from the PC daemon, only while free: requestRescan() from the USB, rescanChannel() from the main
   //     (blocking: new channel search without the skipped channels, then the access point again).
@@ -206,8 +241,10 @@ class WirelessScope_ {
   #endif // SCOPE_DONGLE
 
   #ifdef SCOPE
-  // EN: Blocking: searches the first free dongle, connects and sends the player; returns when paired.
-  // IT: Bloccante: cerca il primo dongle libero, si collega e comunica il giocatore; torna quando e' abbinato.
+  // EN: Blocking: returns when paired. Bound: only its dongle, until the restart of the scope. Not bound: first a
+  //     dongle still bound to this scope (name made from its MAC), then every free dongle in turn.
+  // IT: Bloccante: torna quando e' abbinato. Legato: solo il suo dongle, fino al riavvio del mirino. Non legato: prima un
+  //     dongle ancora legato a questo mirino (nome ricavato dal suo MAC), poi ogni dongle libero a turno.
   bool connection_scope(uint8_t player_number);
 
   // EN: Video reception: a task of the library receives the UDP packets of the dongle and puts in the ring only the valid
@@ -240,6 +277,13 @@ class WirelessScope_ {
   private:
   WiFiUDP udp_pair;
   void applyRadioSettings(wifi_interface_t ifx);
+  #ifdef SCOPE_DONGLE
+  void pairStep();                                  // one step of the pairing, not blocking / un passo dell'abbinamento, non bloccante
+  void pairReply(Scope_Pair_Msg msg);               // OK 3 times to the sender / OK 3 volte al mittente
+  #endif // SCOPE_DONGLE
+  #ifdef SCOPE
+  bool tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch);   // connection, Confirm, OK, first keepalive / collegamento, Conferma, OK, primo keepalive
+  #endif // SCOPE
 };
 
 extern WirelessScope_ WirelessScope;
