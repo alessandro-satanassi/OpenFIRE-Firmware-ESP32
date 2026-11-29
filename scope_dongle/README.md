@@ -31,11 +31,12 @@ The Scope Dongle is based on the tiny **Waveshare ESP32-C5-ZERO** board (4 MB Fl
 * **Without display (no soldering):** just flash the firmware onto the Waveshare ESP32-C5-ZERO and plug it into the PC — it works out of the box.
 * **With optional display:** you can wire a small **0.96-inch ST7735 IPS colour display** to see the 5 GHz channel and the paired player (`FREE` or `P1`–`P4`) at a glance.
 
-**Antenna:** keep a small clear area around the board's 5 GHz antenna (the printed antenna at the bottom end of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not cover it with metal: wires touching the antenna greatly reduce wireless range and video smoothness.
+**Antenna:** keep a small clear area around the board's 5 GHz antenna (the small red ceramic antenna at the bottom of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not cover it with metal: wires touching the antenna greatly reduce wireless range and video smoothness.
 
-| Optional Component | Image |
-| :--- | :---: |
-| To show the radio channel and paired player, you can add a **160×80 IPS colour LCD — 0.96 inches — ST7735**. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="160" alt="ST7735 0.96 inch Display"> |
+| Component | Description | Image |
+| :--- | :--- | :---: |
+| **Waveshare ESP32-C5-ZERO** | **Required.** Compact ESP32-C5 board (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
+| **0.96" IPS LCD — ST7735 (Optional)** | 160×80 colour TFT display to show the 5 GHz radio channel and paired player. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="ST7735 0.96 inch Display"> |
 
 > [!NOTE]
 > **The display is optional but recommended:** it shows the OpenFIRE logo at boot, the selected 5 GHz channel (`CH 36`), and whether the dongle is `FREE` or paired (`P1`–`P4`).
@@ -110,7 +111,7 @@ The Scope Dongle needs no buttons and no manual setup: it does everything by its
 > [!IMPORTANT]
 > **Dongle restart and new pairing**
 >
-> Every time a Scope Dongle is unplugged and plugged back in, it clears its pairing in RAM, chooses the cleanest 5 GHz channel again, and returns to `FREE`. If its Scope is still powered on, it will automatically find the restarted dongle and pair again; to pair a Scope with a *different* Scope Dongle, restart both devices.
+> Every time a Scope Dongle is unplugged and plugged back in, it clears its pairing in RAM, chooses the cleanest 5 GHz channel again, and returns to `FREE`. If its Scope is still powered on, it will automatically find the restarted dongle and pair again, unless another free Scope pairs with it first; to pair a Scope with a *different* Scope Dongle, restart both devices.
 
 ---
 ### Questions or Issues?
@@ -140,7 +141,7 @@ For technical support and to join the discussion, see the [Community & Support s
 > **Hardware sponsored by [PCBWay](https://www.pcbway.com)**
 ---
 
-Lo **Scope Dongle** è il trasmettitore USB senza fili che invia il video dal tuo PC allo **[Scope OpenFIRE](../scope/README.md)** montato sulla lightgun. Inseriscilo in una porta USB del computer, avvia l'**OpenFIRE Scope Daemon**, accendi la pistola con il mirino e i due si associano automaticamente tramite **Wi-Fi 6 a 5 GHz**.
+Lo **Scope Dongle** è il trasmettitore USB senza fili che invia il video dal tuo PC allo **[Scope OpenFIRE](../scope/README.md#versione-italiana)** montato sulla lightgun. Inseriscilo in una porta USB del computer, avvia l'**OpenFIRE Scope Daemon**, accendi la pistola con il mirino e i due si associano automaticamente tramite **Wi-Fi 6 a 5 GHz**.
 
 Ogni Scope Dongle si abbina in modo esclusivo a un singolo Scope e sceglie da solo il canale 5 GHz più libero (`36, 40, 44, 48`), permettendoti di giocare fino a **4 giocatori contemporaneamente** senza interferenze — del tutto separato dalla radio a 2,4 GHz usata dalla lightgun.
 
@@ -151,11 +152,12 @@ Lo Scope Dongle si basa sulla piccolissima scheda **Waveshare ESP32-C5-ZERO** (4
 * **Senza display (nessuna saldatura):** basta installare il firmware sulla Waveshare ESP32-C5-ZERO e collegarla al PC — funziona subito così com'è.
 * **Con display opzionale:** puoi collegare un piccolo **display LCD IPS a colori da 0,96 pollici ST7735** per vedere a colpo d'occhio il canale 5 GHz e il giocatore abbinato (`FREE` oppure `P1`–`P4`).
 
-**Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (l'antenna stampata all'estremità inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non coprirla con metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
+**Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (la piccola antenna ceramica rossa nella parte inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non coprirla con metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
 
-| Componente Opzionale | Immagine |
-| :--- | :---: |
-| Per visualizzare il canale radio e il giocatore abbinato puoi aggiungere un **display LCD IPS a colori 160×80 — 0,96 pollici — ST7735**. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="160" alt="Display ST7735 0,96 pollici"> |
+| Componente | Descrizione | Immagine |
+| :--- | :--- | :---: |
+| **Waveshare ESP32-C5-ZERO** | **Obbligatoria.** Scheda ESP32-C5 compatta (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
+| **Display LCD IPS 0,96" — ST7735 (Opzionale)** | Display TFT a colori 160×80 per visualizzare il canale 5 GHz e il giocatore abbinato. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="Display ST7735 0,96 pollici"> |
 
 > [!NOTE]
 > **Il display è facoltativo ma consigliato:** mostra il logo OpenFIRE all'avvio, il canale 5 GHz scelto (`CH 36`) e se il dongle è libero (`FREE`) o abbinato (`P1`–`P4`).
@@ -230,7 +232,7 @@ Lo Scope Dongle non richiede pulsanti né configurazioni: fa tutto da solo. Quan
 > [!IMPORTANT]
 > **Riavvio del dongle e nuova associazione**
 >
-> Ogni volta che lo Scope Dongle viene scollegato e ricollegato, azzera l'abbinamento in RAM, sceglie di nuovo il canale 5 GHz migliore e torna `FREE`. Se il suo Scope è ancora acceso, ritroverà automaticamente il dongle riavviato e si riabbinerà; per associare uno Scope a uno Scope Dongle *diverso*, riavvia entrambi i dispositivi.
+> Ogni volta che lo Scope Dongle viene scollegato e ricollegato, azzera l'abbinamento in RAM, sceglie di nuovo il canale 5 GHz migliore e torna `FREE`. Se il suo Scope è ancora acceso, ritroverà automaticamente il dongle riavviato e si riabbinerà, a meno che un altro Scope libero non si abbini prima; per associare uno Scope a uno Scope Dongle *diverso*, riavvia entrambi i dispositivi.
 
 ---
 ### Domande o Problemi?
