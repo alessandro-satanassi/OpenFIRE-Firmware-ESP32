@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 2; }
+      .title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 22px; font-weight: 700; fill: #1f2328; }
+      .subtitle { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; fill: #57606a; }
+      .pcb { fill: #1b2838; stroke: #0d1117; stroke-width: 2; rx: 10; }
+      .usb { fill: #b8c2cc; stroke: #4b5563; stroke-width: 1.5; rx: 4; }
+      .chip { fill: #2d3748; stroke: #4a5568; stroke-width: 1.5; rx: 4; }
+      .pin-pad { fill: #e2b857; stroke: #8a6116; stroke-width: 1.2; }
+      .pin-hole { fill: #1b2838; }
+      .board-txt { font-family: 'Consolas', monospace; font-size: 11px; font-weight: 700; fill: #e6edf3; }
+      .chip-txt { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: 700; fill: #cbd5e1; }
+      .lbl-box { rx: 5; stroke-width: 1.4; }
+      .lbl-txt { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .lbl-sub { font-family: 'Consolas', monospace; font-size: 11px; fill: #1f2328; font-weight: 600; }
+      .wire { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+      .legend-box { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1.2; rx: 6; }
+      .legend-txt { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; fill: #24292f; }
+    </style>
+  </defs>
+
+  <rect x="4" y="4" width="952" height="612" rx="12" class="bg"/>
+  <text x="480" y="38" text-anchor="middle" class="title">Waveshare ESP32-C5-ZERO — OpenFIRE SCOPE DONGLE Pinout</text>
+  <text x="480" y="58" text-anchor="middle" class="subtitle">USB-C to PC (OpenFIRE Scope Daemon) + Optional 0.96&quot; ST7735 80×160 Display</text>
+
+  <!-- PCB Body -->
+  <rect x="375" y="102" width="210" height="405" class="pcb"/>
+  <!-- USB-C Connector -->
+  <rect x="438" y="84" width="84" height="32" class="usb"/>
+  <text x="480" y="104" text-anchor="middle" style="font-family:Segoe UI,Arial;font-size:11px;font-weight:700;fill:#1f2328;">USB-C → PC</text>
+  <!-- ESP32-C5 Shield -->
+  <rect x="422" y="195" width="116" height="120" class="chip"/>
+  <text x="480" y="248" text-anchor="middle" class="chip-txt">ESP32-C5</text>
+  <text x="480" y="266" text-anchor="middle" style="font-family:Segoe UI,Arial;font-size:10px;fill:#94a3b8;">Wi-Fi 6 • 5 GHz AP</text>
+  <text x="480" y="282" text-anchor="middle" style="font-family:Segoe UI,Arial;font-size:10px;fill:#94a3b8;">240 MHz RISC-V</text>
+  <!-- Buttons -->
+  <rect x="424" y="138" width="26" height="18" rx="3" fill="#64748b" stroke="#cbd5e1"/>
+  <text x="437" y="151" text-anchor="middle" style="font-family:Arial;font-size:8px;fill:#fff;font-weight:700;">BOOT</text>
+  <rect x="510" y="138" width="26" height="18" rx="3" fill="#64748b" stroke="#cbd5e1"/>
+  <text x="523" y="151" text-anchor="middle" style="font-family:Arial;font-size:8px;fill:#fff;font-weight:700;">RST</text>
+  <!-- Antenna keepout -->
+  <rect x="415" y="452" width="130" height="42" rx="4" fill="#0f172a" stroke="#eab308" stroke-dasharray="5,3" stroke-width="1.5"/>
+  <path d="M432 484 L432 462 L448 462 L448 480 L464 480 L464 462 L480 462 L480 480 L496 480 L496 462 L512 462 L512 480 L528 480" fill="none" stroke="#eab308" stroke-width="2.2"/>
+  <text x="480" y="446" text-anchor="middle" style="font-family:Segoe UI,Arial;font-size:10px;font-weight:700;fill:#facc15;">ANTENNA (KEEP CLEAR)</text>
+
+  <!-- LEFT PINS (1..9): y = 140 + i*36 -->
+  <!-- 1: 5V -->
+  <circle cx="391" cy="140" r="7" class="pin-pad"/><circle cx="391" cy="140" r="3.2" class="pin-hole"/>
+  <text x="404" y="144" class="board-txt">5V</text>
+  <line x1="384" y1="140" x2="298" y2="140" class="wire" stroke="#9ca3af"/>
+  <rect x="34" y="126" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="165" y="144" text-anchor="middle" class="lbl-sub">5V (powered via USB-C)</text>
+
+  <!-- 2: GND -->
+  <circle cx="391" cy="176" r="7" class="pin-pad"/><circle cx="391" cy="176" r="3.2" class="pin-hole"/>
+  <text x="404" y="180" class="board-txt">GND</text>
+  <line x1="384" y1="176" x2="298" y2="176" class="wire" stroke="#1f2328"/>
+  <rect x="34" y="162" width="262" height="28" class="lbl-box" fill="#1f2328" stroke="#000000"/>
+  <text x="165" y="180" text-anchor="middle" class="lbl-txt">GND — Display GND (optional)</text>
+
+  <!-- 3: 3V3 -->
+  <circle cx="391" cy="212" r="7" class="pin-pad"/><circle cx="391" cy="212" r="3.2" class="pin-hole"/>
+  <text x="404" y="216" class="board-txt">3V3</text>
+  <line x1="384" y1="212" x2="298" y2="212" class="wire" stroke="#ea580c"/>
+  <rect x="34" y="198" width="262" height="28" class="lbl-box" fill="#ea580c" stroke="#9a3412"/>
+  <text x="165" y="216" text-anchor="middle" class="lbl-txt">3V3 OUT — Display VCC (3.3V)</text>
+
+  <!-- 4: GPIO 0 -> SCL -->
+  <circle cx="391" cy="248" r="7" class="pin-pad"/><circle cx="391" cy="248" r="3.2" class="pin-hole"/>
+  <text x="404" y="252" class="board-txt">GP0</text>
+  <line x1="384" y1="248" x2="298" y2="248" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="234" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="252" text-anchor="middle" class="lbl-txt">GPIO 0 — Display SCL (SPI SCLK)</text>
+
+  <!-- 5: GPIO 1 -> SDA -->
+  <circle cx="391" cy="284" r="7" class="pin-pad"/><circle cx="391" cy="284" r="3.2" class="pin-hole"/>
+  <text x="404" y="288" class="board-txt">GP1</text>
+  <line x1="384" y1="284" x2="298" y2="284" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="270" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="288" text-anchor="middle" class="lbl-txt">GPIO 1 — Display SDA (SPI MOSI)</text>
+
+  <!-- 6: GPIO 2 -> RES -->
+  <circle cx="391" cy="320" r="7" class="pin-pad"/><circle cx="391" cy="320" r="3.2" class="pin-hole"/>
+  <text x="404" y="324" class="board-txt">GP2</text>
+  <line x1="384" y1="320" x2="298" y2="320" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="306" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="324" text-anchor="middle" class="lbl-txt">GPIO 2 — Display RES (Reset)</text>
+
+  <!-- 7: GPIO 3 -> DC -->
+  <circle cx="391" cy="356" r="7" class="pin-pad"/><circle cx="391" cy="356" r="3.2" class="pin-hole"/>
+  <text x="404" y="360" class="board-txt">GP3</text>
+  <line x1="384" y1="356" x2="298" y2="356" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="342" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="360" text-anchor="middle" class="lbl-txt">GPIO 3 — Display DC (Data/Cmd)</text>
+
+  <!-- 8: GPIO 4 -> CS -->
+  <circle cx="391" cy="392" r="7" class="pin-pad"/><circle cx="391" cy="392" r="3.2" class="pin-hole"/>
+  <text x="404" y="396" class="board-txt">GP4</text>
+  <line x1="384" y1="392" x2="298" y2="392" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="378" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="396" text-anchor="middle" class="lbl-txt">GPIO 4 — Display CS (Chip Select)</text>
+
+  <!-- 9: GPIO 5 -> BLK -->
+  <circle cx="391" cy="428" r="7" class="pin-pad"/><circle cx="391" cy="428" r="3.2" class="pin-hole"/>
+  <text x="404" y="432" class="board-txt">GP5</text>
+  <line x1="384" y1="428" x2="298" y2="428" class="wire" stroke="#0284c7"/>
+  <rect x="34" y="414" width="262" height="28" class="lbl-box" fill="#0284c7" stroke="#0369a1"/>
+  <text x="165" y="432" text-anchor="middle" class="lbl-txt">GPIO 5 — Display BLK (Backlight)</text>
+
+  <!-- RIGHT PINS (18..10): all unused -->
+  <circle cx="569" cy="140" r="7" class="pin-pad"/><circle cx="569" cy="140" r="3.2" class="pin-hole"/>
+  <text x="556" y="144" text-anchor="end" class="board-txt">GP11</text>
+  <line x1="576" y1="140" x2="662" y2="140" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="126" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="144" text-anchor="middle" class="lbl-sub">GPIO 11 (UART0 TX — unused)</text>
+
+  <circle cx="569" cy="176" r="7" class="pin-pad"/><circle cx="569" cy="176" r="3.2" class="pin-hole"/>
+  <text x="556" y="180" text-anchor="end" class="board-txt">GP12</text>
+  <line x1="576" y1="176" x2="662" y2="176" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="162" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="180" text-anchor="middle" class="lbl-sub">GPIO 12 (UART0 RX — unused)</text>
+
+  <circle cx="569" cy="212" r="7" class="pin-pad"/><circle cx="569" cy="212" r="3.2" class="pin-hole"/>
+  <text x="556" y="216" text-anchor="end" class="board-txt">GP13</text>
+  <line x1="576" y1="212" x2="662" y2="212" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="198" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="216" text-anchor="middle" class="lbl-sub">GPIO 13 (USB D- — do not use)</text>
+
+  <circle cx="569" cy="248" r="7" class="pin-pad"/><circle cx="569" cy="248" r="3.2" class="pin-hole"/>
+  <text x="556" y="252" text-anchor="end" class="board-txt">GP14</text>
+  <line x1="576" y1="248" x2="662" y2="248" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="234" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="252" text-anchor="middle" class="lbl-sub">GPIO 14 (USB D+ — do not use)</text>
+
+  <circle cx="569" cy="284" r="7" class="pin-pad"/><circle cx="569" cy="284" r="3.2" class="pin-hole"/>
+  <text x="556" y="288" text-anchor="end" class="board-txt">GP10</text>
+  <line x1="576" y1="284" x2="662" y2="284" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="270" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="288" text-anchor="middle" class="lbl-sub">GPIO 10 (free)</text>
+
+  <circle cx="569" cy="320" r="7" class="pin-pad"/><circle cx="569" cy="320" r="3.2" class="pin-hole"/>
+  <text x="556" y="324" text-anchor="end" class="board-txt">GP9</text>
+  <line x1="576" y1="320" x2="662" y2="320" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="306" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="324" text-anchor="middle" class="lbl-sub">GPIO 9 (free)</text>
+
+  <circle cx="569" cy="356" r="7" class="pin-pad"/><circle cx="569" cy="356" r="3.2" class="pin-hole"/>
+  <text x="556" y="360" text-anchor="end" class="board-txt">GP8</text>
+  <line x1="576" y1="356" x2="662" y2="356" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="342" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="360" text-anchor="middle" class="lbl-sub">GPIO 8 (free)</text>
+
+  <circle cx="569" cy="392" r="7" class="pin-pad"/><circle cx="569" cy="392" r="3.2" class="pin-hole"/>
+  <text x="556" y="396" text-anchor="end" class="board-txt">GP7</text>
+  <line x1="576" y1="392" x2="662" y2="392" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="378" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="396" text-anchor="middle" class="lbl-sub">GPIO 7 (free)</text>
+
+  <circle cx="569" cy="428" r="7" class="pin-pad"/><circle cx="569" cy="428" r="3.2" class="pin-hole"/>
+  <text x="556" y="432" text-anchor="end" class="board-txt">GP6</text>
+  <line x1="576" y1="428" x2="662" y2="428" class="wire" stroke="#9ca3af"/>
+  <rect x="664" y="414" width="262" height="28" class="lbl-box" fill="#e5e7eb" stroke="#9ca3af"/>
+  <text x="795" y="432" text-anchor="middle" class="lbl-sub">GPIO 6 (free)</text>
+
+  <!-- Legend Footer -->
+  <rect x="34" y="532" width="892" height="62" class="legend-box"/>
+  <rect x="95" y="551" width="16" height="16" rx="3" fill="#ea580c"/>
+  <text x="117" y="564" class="legend-txt">Display Power (3V3 / GND)</text>
+  <rect x="330" y="551" width="16" height="16" rx="3" fill="#0284c7"/>
+  <text x="352" y="564" class="legend-txt">Optional 0.96&quot; ST7735 Display (SPI 80 MHz)</text>
+  <rect x="670" y="551" width="16" height="16" rx="3" fill="#9ca3af"/>
+  <text x="692" y="564" class="legend-txt">Unused / Reserved</text>
+  <text x="480" y="585" text-anchor="middle" style="font-family:Segoe UI,Arial;font-size:11px;fill:#57606a;">Note: Display is optional. Without a display, no wiring is needed — just flash the board and plug USB-C into a fast PC USB port.</text>
+</svg>
