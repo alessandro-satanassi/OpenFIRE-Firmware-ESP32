@@ -83,7 +83,7 @@ volatile bool scope_logo_spin_on = false;
 
 // EN: Bench tests without the S3: fixed player, the pairing starts at once. Comment it out when the UART is ready.
 // IT: Prove al banco senza l'S3: giocatore fisso, l'abbinamento parte subito. Commentarlo quando la UART e' pronta.
-#define SCOPE_TEST_PLAYER 1
+//#define SCOPE_TEST_PLAYER 1
 
 // ===================================================================================
 // UART WITH THE ESP32-S3 OF THE LIGHTGUN / UART CON L'ESP32-S3 DELLA LIGHTGUN
