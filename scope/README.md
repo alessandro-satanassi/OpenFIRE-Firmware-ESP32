@@ -33,10 +33,10 @@ To build the Scope you need only two components:
 
 | Component | Description | Image |
 | :--- | :--- | :---: |
-| **Waveshare ESP32-C5-ZERO** | Compact ESP32-C5 board (4 MB Flash, 240 MHz RISC-V, Wi-Fi 6 5 GHz). | — |
-| **1.28" Round IPS LCD — GC9A01** | **Required.** 240×240 round colour TFT display (SPI, 3.3V logic). | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="150" alt="GC9A01 1.28 inch Round Display"> |
+| **Waveshare ESP32-C5-ZERO** | **Required.** Compact ESP32-C5 board (4 MB Flash, 240 MHz RISC-V, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
+| **1.28" Round IPS LCD — GC9A01** | **Required.** 240×240 round colour TFT display (SPI, 3.3V logic). Commonly sold in two PCB formats: **8-pin** (with `BLK` pin) or **7-pin** compact round tab (without `BLK` pin) — **both are fully supported**. | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="140" alt="GC9A01 1.28 inch Round Display 8-pin"><br><img src="docs/img/GC9A01_1_28_round_display_7pin.jpg" width="170" alt="GC9A01 1.28 inch Round Display 7-pin"> |
 
-**Antenna:** keep a small clear area around the board's 5 GHz antenna (the printed antenna at the bottom end of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not enclose it in metal: wires touching the antenna greatly reduce wireless range and video smoothness.
+**Antenna:** keep a small clear area around the board's 5 GHz antenna (the small red ceramic antenna at the bottom of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not enclose it in metal: wires touching the antenna greatly reduce wireless range and video smoothness.
 
 ### Pinout and Wiring Diagram
 
@@ -50,10 +50,10 @@ To build the Scope you need only two components:
 | :---: | :---: | :--- |
 | **GND** | **GND** | Common ground |
 | **VCC** | **3V3** | 3.3V power output from the C5-ZERO |
-| **BLK** | **GPIO 0** | Backlight |
+| **BLK** *(8-pin only)* | **GPIO 0** | Backlight *(skip on 7-pin modules without `BLK`)* |
 | **SCL** | **GPIO 1** | SPI Clock (`SCLK`) |
 | **SDA** | **GPIO 2** | SPI Data (`MOSI`) |
-| **RES** | **GPIO 3** | Reset |
+| **RES** / **RST** | **GPIO 3** | Reset |
 | **DC** | **GPIO 4** | Data / Command |
 | **CS** | **GPIO 5** | Chip Select |
 
@@ -159,7 +159,7 @@ Lo **Scope** è il mirino elettronico da montare direttamente sopra la tua light
 All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
 
 > [!NOTE]
-> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md)** collegato al computer e al programma **OpenFIRE Scope Daemon** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori).
+> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **OpenFIRE Scope Daemon** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori).
 
 ## Hardware Supportato e Cablaggio
 
@@ -167,10 +167,10 @@ Per autocostruire lo Scope ti servono solo due componenti:
 
 | Componente | Descrizione | Immagine |
 | :--- | :--- | :---: |
-| **Waveshare ESP32-C5-ZERO** | Scheda ESP32-C5 compatta (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | — |
-| **Display LCD IPS Rotondo 1,28" — GC9A01** | **Obbligatorio.** Display TFT rotondo a colori 240×240 (SPI, logica 3,3V). | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="150" alt="Display rotondo GC9A01 1,28 pollici"> |
+| **Waveshare ESP32-C5-ZERO** | **Obbligatoria.** Scheda ESP32-C5 compatta (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
+| **Display LCD IPS Rotondo 1,28" — GC9A01** | **Obbligatorio.** Display TFT rotondo a colori 240×240 (SPI, logica 3,3V). Si trova comunemente in due formati PCB: **8 pin** (con pin `BLK`) oppure **7 pin** compatto con linguetta inferiore (senza pin `BLK`) — **entrambi sono pienamente supportati**. | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="140" alt="Display rotondo GC9A01 1,28 pollici 8 pin"><br><img src="docs/img/GC9A01_1_28_round_display_7pin.jpg" width="170" alt="Display rotondo GC9A01 1,28 pollici 7 pin"> |
 
-**Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (l'antenna stampata all'estremità inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non racchiuderla nel metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
+**Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (la piccola antenna ceramica rossa nella parte inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non racchiuderla nel metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
 
 ### Pinout e Schema di Collegamento
 
@@ -184,10 +184,10 @@ Per autocostruire lo Scope ti servono solo due componenti:
 | :---: | :---: | :--- |
 | **GND** | **GND** | Massa comune |
 | **VCC** | **3V3** | Alimentazione 3,3V in uscita dalla C5-ZERO |
-| **BLK** | **GPIO 0** | Retroilluminazione (Backlight) |
+| **BLK** *(solo 8 pin)* | **GPIO 0** | Retroilluminazione *(non collegare sui moduli a 7 pin senza `BLK`)* |
 | **SCL** | **GPIO 1** | Clock SPI (`SCLK`) |
 | **SDA** | **GPIO 2** | Dati SPI (`MOSI`) |
-| **RES** | **GPIO 3** | Reset |
+| **RES** / **RST** | **GPIO 3** | Reset |
 | **DC** | **GPIO 4** | Data / Command |
 | **CS** | **GPIO 5** | Chip Select |
 
