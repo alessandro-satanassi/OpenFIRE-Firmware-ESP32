@@ -727,8 +727,8 @@ CheckBootRequests();
     #endif
 #endif //USE_TINYUSB
 
-    // EN: SCOPE on the UART (only ESP32-S3 with its two pins set): Hello and, if it answers, the player.
-    // IT: SCOPE sulla UART (solo ESP32-S3 con i suoi due pin impostati): Ciao e, se risponde, il giocatore.
+    // EN: SCOPE on the UART (only ESP32-S3 with its two pins set): from here every Present of the SCOPE gets the player.
+    // IT: SCOPE sulla UART (solo ESP32-S3 con i suoi due pin impostati): da qui ogni Presente dello SCOPE riceve il giocatore.
     OF_Scope::Begin();
 
     // Restores the top part of the display to its original state. / ripristina la parte superiore del diplay come in originale

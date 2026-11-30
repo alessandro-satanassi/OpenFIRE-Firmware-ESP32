@@ -91,13 +91,17 @@ volatile bool scope_logo_spin_on = false;
 // EN: 115200 baud 8N1, same frame in both directions: 0xA5, type, length, data, CRC-8
 //     (polynomial 0x9B, initial value 0, no reflection, no final XOR, on type, length and data, without 0xA5).
 //     Types 0x01-0x7F from the S3 to the scope, 0x81-0xFF from the scope to the S3. Unknown types are ignored.
-//     The S3 starts: after its USB or dongle connection it sends Hello (at most 3 times), the scope answers Present,
-//     then the S3 sends the Player once and the Roll only when it changes. No keepalive, no answer to the Roll.
+//     The scope asks: Present every second until it has the Player, then every 3 s (also after a restart of the S3, or
+//     with the scope switched on later). The S3 answers every Present with the Player, from its USB or dongle
+//     connection on, and sends the Roll only when it changes. No answer to the Roll. A Hello of the S3 (older
+//     firmware) is still answered with Present.
 // IT: 115200 baud 8N1, stessa trama nei due sensi: 0xA5, tipo, lunghezza, dati, CRC-8
 //     (polinomio 0x9B, valore iniziale 0, senza riflessione, senza XOR finale, su tipo, lunghezza e dati, senza lo 0xA5).
 //     Tipi da 0x01 a 0x7F dall'S3 al mirino, da 0x81 a 0xFF dal mirino all'S3. I tipi sconosciuti si ignorano.
-//     Comincia l'S3: dopo il suo collegamento USB o dongle manda Ciao (al massimo 3 volte), il mirino risponde Presente,
-//     poi l'S3 manda una volta il Giocatore e il Roll solo quando cambia. Niente keepalive, nessuna risposta al Roll.
+//     Chiede il mirino: Presente ogni secondo finche' non ha il Giocatore, poi ogni 3 s (anche dopo un riavvio dell'S3, o
+//     con il mirino acceso dopo). L'S3 risponde a ogni Presente con il Giocatore, dal suo collegamento USB o dongle in
+//     poi, e manda il Roll solo quando cambia. Nessuna risposta al Roll. A un Ciao dell'S3 (firmware precedente) si
+//     risponde ancora con Presente.
 #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
   #define SCOPE_UART               Serial1
   #define SCOPE_UART_BAUD          115200
@@ -111,7 +115,7 @@ volatile bool scope_logo_spin_on = false;
   #define SCOPE_UART_CMD_ROLL      0x03   // int8 degrees -90..+90 (see scope_roll) / gradi int8 -90..+90 (vedi scope_roll)
   #define SCOPE_UART_CMD_DISPLAY   0x04   // 0 off, 1 on / 0 spento, 1 acceso
   // scope -> S3 / mirino -> S3
-  #define SCOPE_UART_MSG_PRESENT   0x81   // protocol version, firmware major, minor, patch / versione protocollo, firmware major, minor, patch
+  #define SCOPE_UART_MSG_PRESENT   0x81   // protocol version, firmware major, minor, patch, player known (0/1) / versione protocollo, firmware major, minor, patch, giocatore noto (0/1)
   #define SCOPE_UART_MSG_INPUTS    0x83   // reserved: buttons and wheel / riservato: tasti e rotellina
 
   static uint8_t scopeUartCrc8Step(uint8_t crc, uint8_t value) {
@@ -133,14 +137,21 @@ volatile bool scope_logo_spin_on = false;
     SCOPE_UART.write(frame, 4 + length);
   }
 
+  // EN: Present: protocol version, firmware major, minor, patch, and 1 if the player is already known (0 = just switched
+  //     on: the gun sends at once the current roll, the scope starts from 0).
+  // IT: Presente: versione protocollo, firmware major, minor, patch, e 1 se il giocatore e' gia' noto (0 = appena acceso:
+  //     la pistola manda subito il roll attuale, il mirino parte da 0).
+  static void scopeUartSendPresent() {
+    const uint8_t present[5] = { SCOPE_UART_PROTOCOL, OPENFIRE_SCOPE_VERSION_MAJOR, OPENFIRE_SCOPE_VERSION_MINOR,
+                                 OPENFIRE_SCOPE_VERSION_PATCH, (uint8_t)(scope_player != 0 ? 1 : 0) };
+    scopeUartSend(SCOPE_UART_MSG_PRESENT, present, sizeof(present));
+  }
+
   static void scopeUartHandle(uint8_t type, const uint8_t *data, uint8_t length) {
     switch (type) {
-      case SCOPE_UART_CMD_HELLO: {
-        const uint8_t present[4] = { SCOPE_UART_PROTOCOL, OPENFIRE_SCOPE_VERSION_MAJOR,
-                                     OPENFIRE_SCOPE_VERSION_MINOR, OPENFIRE_SCOPE_VERSION_PATCH };
-        scopeUartSend(SCOPE_UART_MSG_PRESENT, present, sizeof(present));
+      case SCOPE_UART_CMD_HELLO:   // the gun asks (older firmware of the gun) / chiede la pistola (firmware della pistola precedente)
+        scopeUartSendPresent();
         break;
-      }
       case SCOPE_UART_CMD_PLAYER:
         // EN: only the first one: the player is fixed at the pairing / IT: solo il primo: il giocatore si fissa all'abbinamento
         if (length >= 1 && scope_player == 0 && data[0] >= 1 && data[0] <= 4) scope_player = data[0];
@@ -163,12 +174,30 @@ volatile bool scope_logo_spin_on = false;
   //     Wait for 0xA5, then type, length, data and CRC-8; wrong CRC -> frame discarded.
   // IT: Task proprio: la UART continua a lavorare anche mentre l'abbinamento (bloccante) e' in corso.
   //     Aspetta 0xA5, poi tipo, lunghezza, dati e CRC-8; CRC sbagliato -> trama scartata.
+  // EN: The scope asks: Present every second until the gun gives the player (the gun may not be ready yet, or its
+  //     answer lost), then every 3 s, so that the gun knows that the scope is still on (it stops the roll after 10 s
+  //     without Present) and finds it again after its own restart.
+  // IT: Chiede il mirino: Presente ogni secondo finche' la pistola non da' il giocatore (la pistola puo' non essere ancora
+  //     pronta, o la sua risposta persa), poi ogni 3 s, cosi' la pistola sa che il mirino e' ancora acceso (ferma il roll
+  //     dopo 10 s senza Presente) e lo ritrova dopo un suo riavvio.
+  #define SCOPE_UART_PRESENT_WAIT_MS   1000
+  #define SCOPE_UART_PRESENT_ALIVE_MS  3000
+
   static void scopeUartTask(void *param) {
     SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
     uint8_t state = 0, type = 0, length = 0, count = 0, crc = 0;
     uint8_t data[SCOPE_UART_MAX_DATA];
+    uint32_t lastPresentMs = 0;
+    bool presentSent = false;
 
     for (;;) {
+      const uint32_t every = (scope_player == 0) ? SCOPE_UART_PRESENT_WAIT_MS : SCOPE_UART_PRESENT_ALIVE_MS;
+      if (!presentSent || millis() - lastPresentMs >= every) {
+        scopeUartSendPresent();
+        lastPresentMs = millis();
+        presentSent = true;
+      }
+
       while (SCOPE_UART.available() > 0) {
         const uint8_t b = (uint8_t)SCOPE_UART.read();
         switch (state) {
