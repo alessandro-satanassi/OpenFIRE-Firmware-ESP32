@@ -63,10 +63,27 @@ static void scopeRxInit();          // video reception, below / ricezione del vi
 static void scopeKeepaliveInit();   // keepalive, below / keepalive, piu' sotto
 
 // EN: Pair of the scope, in RAM only: BSSID and channel of its dongle, fixed until the restart of the scope.
+//     Bound only when the dongle answers OK on the hidden name made from the MAC of this scope: that name exists
+//     only once the dongle has bound itself to this scope, so the two sides never disagree.
+//     Before it, the dongle that gave the OK on the visible network is only a candidate: if its first keepalive is
+//     lost, the dongle frees itself after 3 s and another scope may take it. The candidate is tried first; it is
+//     given up if, still visible, it refuses this scope twice (another scope is on it) or after 15 s without an OK.
 // IT: Coppia del mirino, solo in RAM: BSSID e canale del suo dongle, fissi fino al riavvio del mirino.
+//     Legato solo quando il dongle risponde OK sul nome nascosto ricavato dal MAC di questo mirino: quel nome esiste
+//     solo dopo che il dongle si e' legato a questo mirino, quindi le due parti non sono mai in disaccordo.
+//     Prima, il dongle che ha dato l'OK sulla rete visibile e' solo un candidato: se il suo primo keepalive si perde,
+//     il dongle si libera dopo 3 s e un altro mirino puo' prenderlo. Il candidato si prova per primo; si lascia se,
+//     ancora visibile, rifiuta questo mirino due volte (c'e' un altro mirino) o dopo 15 s senza un OK.
+#define SCOPE_CAND_KEEP_MS       15000
+#define SCOPE_CAND_REFUSALS      2
 static volatile bool     g_bound = false;
 static uint8_t           g_boundBssid[6];
 static uint8_t           g_boundCh = 0;
+static bool              g_cand = false;
+static uint8_t           g_candBssid[6];
+static uint8_t           g_candCh = 0;
+static uint32_t          g_candOkMs = 0;
+static uint8_t           g_candRefused = 0;
 static volatile uint32_t g_pairNonce = 0;   // nonce of the pairing in use, also in the keepalives / numero casuale dell'abbinamento in uso, anche nei keepalive
 
 // EN: Outcome of a connection attempt from the event, not from WiFi.status(): after WiFi.begin() the status stays
@@ -141,6 +158,7 @@ void WirelessScope_::begin() {
   #ifdef SCOPE_DONGLE
     #ifdef OPENFIRE_AUTO_CHANNEL_WIFI
       channel = findBestChannel();
+      if (channel == 0) channel = OPENFIRE_WIFI_CHANNEL;   // nothing listened to / niente ascoltato
     #else
       channel = OPENFIRE_WIFI_CHANNEL;
     #endif // OPENFIRE_AUTO_CHANNEL_WIFI
@@ -183,13 +201,34 @@ static const uint8_t g_scopeVendorIe[] = { 0xDD, 4 + 5, SCOPE_VND_OUI_0, SCOPE_V
                                            'S', 'C', 'O', 'P', 'E' };
 
 // ----------------- channel search / ricerca del canale -----------------
+// EN: 3 passes on the 4 channels, alternated, 500 ms per channel (about 6 s in all, under the 10 s the PC daemon
+//     waits for a RESCAN): real traffic comes in bursts of seconds, one short listening can fall in a pause.
+//     For every channel the cost uses the mean of its passes plus a weight on the worst one (bursts make the video
+//     stutter). A channel never really listened to (channel change failed) is left out of the ranking.
+// IT: 3 passate alternate sui 4 canali, 500 ms per canale (circa 6 s in tutto, sotto i 10 s che il demone del PC
+//     aspetta per un RESCAN): il traffico vero arriva a raffiche di secondi, un solo ascolto breve puo' cadere in una
+//     pausa. Per ogni canale il costo usa la media delle sue passate piu' un peso sulla peggiore (le raffiche fanno
+//     scattare il video). Un canale mai ascoltato davvero (cambio canale fallito) resta fuori dalla classifica.
 #define BEST_CH_RANDOM_WAIT_MS   500   // two dongles plugged in together do not listen at the same time / due dongle inseriti insieme non ascoltano nello stesso momento
 #define BEST_CH_SETTLE_MS        10    // after a channel change / dopo un cambio canale
-#define BEST_CH_LISTEN_MS        200   // listening per channel / ascolto per canale
-#define BEST_CH_FRAME_US         40    // fixed cost of a frame on air (preamble, gap) / costo fisso di un frame in aria (preambolo, pausa)
-#define BEST_CH_RATE_MBPS        24    // rate assumed for the frames heard / velocita' ipotizzata per i frame sentiti
+#define BEST_CH_PASSES           3     // passes on the channels, alternated / passate sui canali, alternate
+#define BEST_CH_LISTEN_MS        500   // listening per channel and pass / ascolto per canale e passata
+// EN: Air time of a frame. 802.11a: exact from the RATE of L-SIG (preamble and SIG 20 us, then OFDM symbols of 4 us
+//     with NDBPS bits: 16 of service, the data, 6 of tail). HT/VHT/HE: their L-SIG always says 6 Mbps, so a prudent
+//     estimate: preamble of the format and the data at 24 Mbps. Frames with errors count too: often they are wide
+//     networks (40/80 MHz) nearby that cover more channels.
+// IT: Tempo d'aria di un frame. 802.11a: esatto dal RATE del L-SIG (preambolo e SIG 20 us, poi simboli OFDM da 4 us
+//     con NDBPS bit: 16 di servizio, i dati, 6 di coda). HT/VHT/HE: il loro L-SIG dice sempre 6 Mbps, quindi una stima
+//     prudente: preambolo del formato e dati a 24 Mbps. Contano anche i frame con errori: spesso sono reti larghe
+//     (40/80 MHz) vicine che coprono piu' canali.
+#define BEST_CH_GUESS_MBPS       24    // data rate assumed when it is not known / velocita' dei dati ipotizzata quando non e' nota
+#define BEST_CH_PRE_LEGACY_US    20
+#define BEST_CH_PRE_HT_US        36
+#define BEST_CH_PRE_VHT_US       40
+#define BEST_CH_PRE_HE_US        52
 // EN: Weights of the cost, to be tuned at the bench. / IT: pesi del costo, da regolare al banco.
 #define BEST_CH_W_BUSY           1.0f  // per % of busy air / per % di etere occupato
+#define BEST_CH_W_PEAK           0.5f  // per % of the worst pass above the mean / per % della passata peggiore sopra la media
 #define BEST_CH_W_NOISE          1.0f  // per unit of noise floor above the quietest channel / per unita' di rumore sopra il canale piu' silenzioso
 #define BEST_CH_W_RSSI           0.2f  // per dBm of the strongest network above -95 dBm / per dBm della rete piu' forte sopra -95 dBm
 
@@ -222,22 +261,51 @@ static bool beaconHasScopeIe(const uint8_t *p, int len) {
   return false;
 }
 
+// EN: Data bits per OFDM symbol from the RATE code of L-SIG (6, 9, 12, 18, 24, 36, 48, 54 Mbps); 0 = unknown code.
+// IT: Bit di dati per simbolo OFDM dal codice RATE del L-SIG (6, 9, 12, 18, 24, 36, 48, 54 Mbps); 0 = codice sconosciuto.
+static uint16_t legacyNdbps(uint8_t rate) {
+  switch (rate) {
+    case 0x0B: return 24;  case 0x0F: return 36;  case 0x0A: return 48;  case 0x0E: return 72;
+    case 0x09: return 96;  case 0x0D: return 144; case 0x08: return 192; case 0x0C: return 216;
+    default:   return 0;
+  }
+}
+
+static uint32_t frameAirUs(const wifi_promiscuous_pkt_t *pkt, uint32_t len) {
+  uint32_t preamble = BEST_CH_PRE_LEGACY_US;
+#if CONFIG_SOC_WIFI_HE_SUPPORT
+  const uint8_t format = pkt->rx_ctrl.cur_bb_format;
+  if (format == RX_BB_FORMAT_11A && pkt->rx_ctrl.rx_state == 0) {
+    const uint16_t ndbps = legacyNdbps(pkt->rx_ctrl.rate);
+    if (ndbps) return BEST_CH_PRE_LEGACY_US + 4 * ((16 + 8 * len + 6 + ndbps - 1) / ndbps);
+  }
+  if (format == RX_BB_FORMAT_HT) preamble = BEST_CH_PRE_HT_US;
+  else if (format == RX_BB_FORMAT_VHT || format == RX_BB_FORMAT_VHT_MU) preamble = BEST_CH_PRE_VHT_US;
+  else if (format >= RX_BB_FORMAT_HE_SU && format <= RX_BB_FORMAT_HE_TB) preamble = BEST_CH_PRE_HE_US;
+#endif // CONFIG_SOC_WIFI_HE_SUPPORT
+  return preamble + (len * 8) / BEST_CH_GUESS_MBPS;
+}
+
 static void bestChPromiscuousCb(void *buf, wifi_promiscuous_pkt_type_t type) {
   if (!g_listening) return;
   const wifi_promiscuous_pkt_t *pkt = (const wifi_promiscuous_pkt_t *)buf;
   const uint32_t len = pkt->rx_ctrl.sig_len;
 
   g_meas.frames = g_meas.frames + 1;
-  g_meas.airUs  = g_meas.airUs + BEST_CH_FRAME_US + (len * 8) / BEST_CH_RATE_MBPS;
+  g_meas.airUs  = g_meas.airUs + frameAirUs(pkt, len);
   g_meas.nfSum  = g_meas.nfSum + pkt->rx_ctrl.noise_floor;
   g_meas.nfCount = g_meas.nfCount + 1;
 
-  if (type == WIFI_PKT_MGMT && len > 4 && pkt->payload[0] == 0x80) {   // beacon
+  // EN: Only a beacon received without errors: a damaged one could show a false element.
+  // IT: Solo un beacon ricevuto senza errori: uno danneggiato potrebbe mostrare un elemento falso.
+  if (type == WIFI_PKT_MGMT && pkt->rx_ctrl.rx_state == 0 && len > 4 && pkt->payload[0] == 0x80) {   // beacon
     if (pkt->rx_ctrl.rssi > g_meas.rssiMax) g_meas.rssiMax = pkt->rx_ctrl.rssi;
     if (!g_meas.openfire && beaconHasScopeIe(pkt->payload, (int)len - 4)) g_meas.openfire = true;
   }
 }
 
+// EN: Returns the freest channel, or 0 when no channel could be listened to (the caller keeps its channel).
+// IT: Restituisce il canale piu' libero, o 0 se nessun canale si e' potuto ascoltare (chi chiama tiene il suo canale).
 uint8_t WirelessScope_::findBestChannel(uint8_t skipMask) {
   link_state = SCOPE_LINK_STATE::SCOPE_LINK_WAIT;
   vTaskDelay(pdMS_TO_TICKS(esp_random() % (BEST_CH_RANDOM_WAIT_MS + 1)));
@@ -246,7 +314,12 @@ uint8_t WirelessScope_::findBestChannel(uint8_t skipMask) {
   applyRadioSettings(WIFI_IF_STA);
   WiFi.disconnect();
 
+  // EN: Per channel: the sums of all its valid passes, and the busy air of each pass.
+  // IT: Per canale: le somme di tutte le sue passate valide, e l'etere occupato di ogni passata.
   BestChMeasure meas[OPENFIRE_SCOPE_N_CHANNELS] = {};
+  float   busy[OPENFIRE_SCOPE_N_CHANNELS][BEST_CH_PASSES] = {};
+  uint8_t valid[OPENFIRE_SCOPE_N_CHANNELS] = {};
+  for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) meas[i].rssiMax = -128;
 
   wifi_promiscuous_filter_t filter = {};
   filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_CTRL | WIFI_PROMIS_FILTER_MASK_DATA |
@@ -256,18 +329,37 @@ uint8_t WirelessScope_::findBestChannel(uint8_t skipMask) {
   esp_wifi_set_promiscuous_filter(&filter);
   esp_wifi_set_promiscuous_ctrl_filter(&ctrlFilter);
   esp_wifi_set_promiscuous_rx_cb(&bestChPromiscuousCb);
-  esp_wifi_set_promiscuous(true);
+  // EN: Without listening no measure is valid. / IT: senza ascolto nessuna misura e' valida.
+  const bool listenOk = (esp_wifi_set_promiscuous(true) == ESP_OK);
 
-  for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
-    if (skipMask & (1 << i)) continue;
-    esp_wifi_set_channel(g_scopeChannels[i], WIFI_SECOND_CHAN_NONE);
-    vTaskDelay(pdMS_TO_TICKS(BEST_CH_SETTLE_MS));
-    g_meas.frames = 0; g_meas.airUs = 0; g_meas.nfSum = 0; g_meas.nfCount = 0;
-    g_meas.rssiMax = -128; g_meas.openfire = false;
-    g_listening = true;
-    vTaskDelay(pdMS_TO_TICKS(BEST_CH_LISTEN_MS));
-    g_listening = false;
-    memcpy(&meas[i], (const void *)&g_meas, sizeof(BestChMeasure));
+  for (uint8_t pass = 0; pass < BEST_CH_PASSES && listenOk; pass++) {
+    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
+      if (skipMask & (1 << i)) continue;
+      // EN: The measure counts only if the radio is really on that channel. / IT: la misura conta solo se la radio e' davvero su quel canale.
+      bool onChannel = (esp_wifi_set_channel(g_scopeChannels[i], WIFI_SECOND_CHAN_NONE) == ESP_OK);
+      vTaskDelay(pdMS_TO_TICKS(BEST_CH_SETTLE_MS));
+      uint8_t primary = 0;
+      wifi_second_chan_t second;
+      if (onChannel) onChannel = (esp_wifi_get_channel(&primary, &second) == ESP_OK && primary == g_scopeChannels[i]);
+      if (!onChannel) continue;
+
+      g_meas.frames = 0; g_meas.airUs = 0; g_meas.nfSum = 0; g_meas.nfCount = 0;
+      g_meas.rssiMax = -128; g_meas.openfire = false;
+      g_listening = true;
+      vTaskDelay(pdMS_TO_TICKS(BEST_CH_LISTEN_MS));
+      g_listening = false;
+      BestChMeasure m;
+      memcpy(&m, (const void *)&g_meas, sizeof(BestChMeasure));
+
+      busy[i][valid[i]] = 100.0f * m.airUs / (BEST_CH_LISTEN_MS * 1000.0f);
+      valid[i]++;
+      meas[i].frames  += m.frames;
+      meas[i].airUs   += m.airUs;
+      meas[i].nfSum   += m.nfSum;
+      meas[i].nfCount += m.nfCount;
+      if (m.rssiMax > meas[i].rssiMax) meas[i].rssiMax = m.rssiMax;
+      if (m.openfire) meas[i].openfire = true;
+    }
   }
 
   esp_wifi_set_promiscuous(false);
@@ -279,27 +371,35 @@ uint8_t WirelessScope_::findBestChannel(uint8_t skipMask) {
   float nfMin = 0.0f;
   bool nfMinSet = false;
   for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
-    if ((skipMask & (1 << i)) || meas[i].nfCount == 0) continue;
+    if (!valid[i] || meas[i].nfCount == 0) continue;
     const float nf = (float)meas[i].nfSum / meas[i].nfCount;
     if (!nfMinSet || nf < nfMin) { nfMin = nf; nfMinSet = true; }
   }
 
   // EN: Two rounds: first without the channels of other OpenFIRE dongles, then (if all are taken) with them.
+  //     Only channels with at least one valid pass.
   // IT: Due giri: prima senza i canali di altri dongle OpenFIRE, poi (se sono tutti presi) anche con quelli.
+  //     Solo canali con almeno una passata valida.
   for (uint8_t round = 0; round < 2; round++) {
     int8_t best = -1;
     float bestCost = 0.0f;
     for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
-      if (skipMask & (1 << i)) continue;
+      if (!valid[i]) continue;
       if (round == 0 && meas[i].openfire) continue;
-      float cost = BEST_CH_W_BUSY * (100.0f * meas[i].airUs / (BEST_CH_LISTEN_MS * 1000.0f));
+      float mean = 0.0f, peak = 0.0f;
+      for (uint8_t p = 0; p < valid[i]; p++) {
+        mean += busy[i][p];
+        if (busy[i][p] > peak) peak = busy[i][p];
+      }
+      mean /= valid[i];
+      float cost = BEST_CH_W_BUSY * mean + BEST_CH_W_PEAK * (peak - mean);
       if (meas[i].nfCount) cost += BEST_CH_W_NOISE * ((float)meas[i].nfSum / meas[i].nfCount - nfMin);
       if (meas[i].rssiMax > -95) cost += BEST_CH_W_RSSI * (meas[i].rssiMax + 95);
       if (best < 0 || cost < bestCost) { best = i; bestCost = cost; }
     }
     if (best >= 0) return g_scopeChannels[best];
   }
-  return OPENFIRE_WIFI_CHANNEL;   // every channel skipped / tutti i canali esclusi
+  return 0;   // no channel listened to, or every channel skipped / nessun canale ascoltato, o tutti i canali esclusi
 }
 
 // ----------------- access point / access point -----------------
@@ -495,13 +595,15 @@ bool WirelessScope_::startAccessPoint(uint8_t ch) {
 }
 
 // ----------------- pairing / abbinamento -----------------
-// EN: OK 3 times to the sender of the Confirm just read: same nonce and player.
-// IT: OK 3 volte al mittente della Conferma appena letta: stesso numero casuale e giocatore.
-void WirelessScope_::pairReply(Scope_Pair_Msg msg) {
+// EN: OK 3 times to the sender of the Confirm just read: same nonce and player. OK_BOUND from a bound dongle: the
+//     scope knows that the pair is fixed also when the network could not be hidden (it stays visible).
+// IT: OK 3 volte al mittente della Conferma appena letta: stesso numero casuale e giocatore. OK_BOUND da un dongle
+//     legato: il mirino sa che la coppia e' fissa anche quando la rete non si e' potuta nascondere (resta visibile).
+void WirelessScope_::pairReply(Scope_Pair_Msg msg, bool bound) {
   const IPAddress ip = udp_pair.remoteIP();
   const uint16_t port = udp_pair.remotePort();
   ip_peer = ip;
-  msg.type = SCOPE_PAIR_MSG::SCOPE_PAIR_OK;
+  msg.type = bound ? SCOPE_PAIR_MSG::SCOPE_PAIR_OK_BOUND : SCOPE_PAIR_MSG::SCOPE_PAIR_OK;
   for (uint8_t i = 0; i < OPENFIRE_SCOPE_OK_REPEAT; i++) {
     if (i > 0) vTaskDelay(pdMS_TO_TICKS(OPENFIRE_SCOPE_OK_INTERVAL_MS));
     udp_pair.beginPacket(ip, port);
@@ -592,7 +694,7 @@ void WirelessScope_::pairStep() {
       if (g_staGen != gen) return;   // new association during the flush: it waits for its own Confirm / associazione nuova durante lo svuotamento: aspetta la sua Conferma
       g_nonce = msg.nonce;
       g_staConnected = false;   // no more 2 s check / niente piu' controllo dei 2 s
-      pairReply(msg);
+      pairReply(msg, true);
       // EN: Active only if the same association is still there: the scope may have left, or come back again, during the OKs.
       // IT: Attivo solo se c'e' ancora la stessa associazione: il mirino puo' essere uscito, o rientrato di nuovo, durante gli OK.
       g_peerActive = (g_staPresent && g_staGen == gen);
@@ -602,7 +704,7 @@ void WirelessScope_::pairStep() {
     if (g_candidate) {
       // EN: The same pairing again (all the OKs lost): the OK again. / IT: lo stesso abbinamento di nuovo (OK tutti persi): di nuovo l'OK.
       if (msg.nonce == g_nonce && msg.player == player) {
-        pairReply(msg);
+        pairReply(msg, false);
         g_candOkMs = millis();
       }
       return;
@@ -618,7 +720,7 @@ void WirelessScope_::pairStep() {
     memcpy(mac_peer, g_staMac, 6);
     player = msg.player;
     g_nonce = msg.nonce;
-    pairReply(msg);
+    pairReply(msg, false);
     g_candOkMs = millis();
     // EN: Candidate only if the same association is still there: a scope that left during the OKs, replaced by
     //     another station, is not kept (the new one waits for its own Confirm, with the 2 s check).
@@ -665,8 +767,18 @@ void WirelessScope_::pairService() { pairStep(); }
 
 // ----------------- RESCAN from the PC / RESCAN dal PC -----------------
 // EN: Only while free: never bound, never with a candidate. / IT: solo da libero: mai legato, mai con un candidato.
+// EN: After a RESCAN without any valid measure (the channel stayed the same) the next ones are refused for 30 s: the
+//     daemon would ask again at once for the same conflict and the free dongle would keep closing its access point.
+// IT: Dopo un RESCAN senza nessuna misura valida (il canale e' rimasto lo stesso) i successivi si rifiutano per 30 s:
+//     il demone chiederebbe subito di nuovo per lo stesso conflitto e il dongle libero continuerebbe a chiudere l'AP.
+#define SCOPE_RESCAN_PAUSE_MS   30000
+static bool     g_rescanPaused = false;
+static uint32_t g_rescanPauseMs = 0;
+
 bool WirelessScope_::requestRescan(uint8_t skipMask) {
   if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH || g_bound || g_candidate) return false;
+  if (g_rescanPaused && (int32_t)(millis() - g_rescanPauseMs) < SCOPE_RESCAN_PAUSE_MS) return false;
+  g_rescanPaused = false;
   rescan_skip_mask = skipMask;
   rescan_request = true;
   return true;
@@ -675,7 +787,11 @@ bool WirelessScope_::requestRescan(uint8_t skipMask) {
 bool WirelessScope_::rescanChannel() {
   rescan_request = false;
   if (link_state != SCOPE_LINK_STATE::SCOPE_LINK_SEARCH || g_bound || g_candidate) return false;   // a scope paired in the meantime / un mirino si e' abbinato nel frattempo
-  channel = findBestChannel(rescan_skip_mask);   // WAIT meanwhile: WHOAMI answers BOOT / intanto WAIT: WHOAMI risponde BOOT
+  // EN: WAIT meanwhile: WHOAMI answers BOOT. No valid measure: the channel stays the one it had.
+  // IT: Intanto WAIT: WHOAMI risponde BOOT. Nessuna misura valida: il canale resta quello che aveva.
+  const uint8_t best = findBestChannel(rescan_skip_mask);
+  if (best != 0) channel = best;
+  else { g_rescanPaused = true; g_rescanPauseMs = millis(); }
   const bool ok = startAccessPoint(channel);
   rescan_count = rescan_count + 1;
   return ok;
@@ -896,7 +1012,7 @@ static void scopeVideoInit() {
 //     essere qualsiasi rete nascosta vicina, e ogni prova costerebbe un tentativo di collegamento. Restituisce quanti
 //     BSSID sono andati in out (al massimo max).
 #define SCOPE_SCAN_MAX              8
-#define SCOPE_BOUND_SEARCH_ROUNDS   3   // rounds of the search of a dongle still bound to this scope / giri della ricerca di un dongle ancora legato a questo mirino
+#define SCOPE_BOUND_SEARCH_ROUNDS   5   // rounds of the search of a dongle still bound to this scope / giri della ricerca di un dongle ancora legato a questo mirino
 static uint8_t scopeScan(const char *ssid, uint8_t ch, const uint8_t *bssid, uint8_t out[][6], uint8_t max) {
   const bool noNameOk = (bssid != NULL && strcmp(ssid, OPENFIRE_SCOPE_SSID) != 0);
   const int16_t n = WiFi.scanNetworks(false, noNameOk, false, OPENFIRE_SCOPE_SCAN_MS_PER_CHANNEL, ch, ssid, bssid);
@@ -920,8 +1036,9 @@ static uint8_t scopeScan(const char *ssid, uint8_t ch, const uint8_t *bssid, uin
 // IT: Un dongle: collegamento, Conferma ripetuta con lo stesso numero casuale fino all'OK, poi subito il primo keepalive
 //     (dice al dongle che l'OK e' stato letto). False a un rifiuto (evento) o dopo 3 s senza risposta.
 bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch) {
-  // EN: Bound: never another dongle, whoever calls. / IT: legato: mai un altro dongle, chiunque chiami.
+  // EN: Bound: never another dongle; with a candidate, only it. / IT: legato: mai un altro dongle; con un candidato, solo lui.
   if (g_bound && memcmp(bssid, g_boundBssid, 6) != 0) return false;
+  if (!g_bound && g_cand && memcmp(bssid, g_candBssid, 6) != 0) return false;
 
   // 1. EN: Connection to that precise dongle (BSSID), fixed address, power save off.
   //    IT: Collegamento proprio a quel dongle (BSSID), indirizzo fisso, risparmio energetico spento.
@@ -950,6 +1067,7 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
   Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_CONFIRM, player, esp_random() };
   udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
   bool paired = false;
+  bool okBound = false;   // the dongle said it is already bound to this scope / il dongle ha detto di essere gia' legato a questo mirino
   bool sent = false;
   uint32_t lastTx = 0;
   disc0 = g_staDiscCount;
@@ -970,7 +1088,9 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
       Scope_Pair_Msg rx;
       udp_pair.read((uint8_t *)&rx, sizeof(rx));
       paired = (rx.marker == OPENFIRE_SCOPE_PAIR_MARKER && rx.version == OPENFIRE_SCOPE_PAIR_VERSION &&
-                rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK && rx.nonce == msg.nonce);
+                (rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK || rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK_BOUND) &&
+                rx.nonce == msg.nonce);
+      if (paired) okBound = (rx.type == SCOPE_PAIR_MSG::SCOPE_PAIR_OK_BOUND);
     }
     if (!paired) vTaskDelay(pdMS_TO_TICKS(1));
   }
@@ -989,9 +1109,23 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
   udp_pair.stop();
 
   if (paired) {
-    // EN: The pair is fixed at the OK, until the restart of the scope. / IT: la coppia si fissa all'OK, fino al riavvio del mirino.
-    if (!g_bound) memcpy(g_boundBssid, bssid, 6);
-    g_bound = true;
+    // EN: OK_BOUND, or any OK on the hidden name of this scope: the dongle is bound to it, the pair is fixed until the
+    //     restart of the scope. Plain OK on the visible network: candidate (bound already: the same dongle, restarted,
+    //     binds again).
+    // IT: OK_BOUND, o qualsiasi OK sul nome nascosto di questo mirino: il dongle e' legato a lui, la coppia si fissa
+    //     fino al riavvio del mirino. OK semplice sulla rete visibile: candidato (gia' legato: lo stesso dongle,
+    //     riavviato, si lega di nuovo).
+    if (okBound || strcmp(ssid, OPENFIRE_SCOPE_SSID) != 0) {
+      if (!g_bound) memcpy(g_boundBssid, bssid, 6);
+      g_bound = true;
+      g_cand = false;
+    } else if (!g_bound) {
+      memcpy(g_candBssid, bssid, 6);
+      g_cand = true;
+    }
+    g_candCh = ch;
+    g_candOkMs = millis();
+    g_candRefused = 0;
     g_boundCh = ch;
     channel = ch;
     memcpy(mac_peer, bssid, 6);
@@ -1042,6 +1176,29 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
       continue;   // never another dongle / mai un altro dongle
     }
 
+    if (g_cand) {
+      // 2b. EN: Candidate: first its hidden name (it has bound itself meanwhile), then the visible network (its first
+      //         keepalive was lost and it is free again).
+      //     IT: Candidato: prima il suo nome nascosto (nel frattempo si e' legato), poi la rete visibile (il suo primo
+      //         keepalive si e' perso ed e' di nuovo libero).
+      if (tryDongle(boundSsid, g_candBssid, g_candCh)) return true;
+      bool refused = false;
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && g_cand && !g_bound; i++) {
+        const uint8_t ch = g_scopeChannels[i];
+        if (scopeScan(boundSsid, ch, g_candBssid, found, 1) && tryDongle(boundSsid, g_candBssid, ch)) return true;
+        if (scopeScan(OPENFIRE_SCOPE_SSID, ch, g_candBssid, found, 1)) {
+          if (tryDongle(OPENFIRE_SCOPE_SSID, g_candBssid, ch)) return true;
+          refused = true;   // visible, so not bound to this scope, and it did not take it / visibile, quindi non legato a questo mirino, e non lo ha preso
+        }
+      }
+      if (refused) g_candRefused++;
+      if (!g_bound && (g_candRefused >= SCOPE_CAND_REFUSALS || (int32_t)(millis() - g_candOkMs) > SCOPE_CAND_KEEP_MS)) {
+        g_cand = false;   // back to the general search / di nuovo la ricerca generale
+        g_candRefused = 0;
+      }
+      continue;
+    }
+
     // 3. EN: Not bound (just powered on): first a dongle still bound to this scope, by the name made from its MAC.
     //        A dongle bound to another scope or to another player refuses it at once.
     //    IT: Non legato (appena acceso): prima un dongle ancora legato a questo mirino, con il nome ricavato dal suo MAC.
@@ -1054,11 +1211,11 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
     //        while its own one stays reserved to it.
     //    IT: Piu' giri: una sola probe mirata per canale si puo' perdere, e allora il mirino prenderebbe un dongle
     //        libero mentre il suo resta riservato a lui.
-    for (uint8_t r = 0; r < SCOPE_BOUND_SEARCH_ROUNDS && !g_bound; r++) {
-      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound; i++) {
+    for (uint8_t r = 0; r < SCOPE_BOUND_SEARCH_ROUNDS && !g_bound && !g_cand; r++) {
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand; i++) {
         const uint8_t ch = g_scopeChannels[i];
         const uint8_t n = scopeScan(boundSsid, ch, NULL, found, SCOPE_SCAN_MAX);
-        for (uint8_t j = 0; j < n && !g_bound; j++) if (tryDongle(boundSsid, found[j], ch)) return true;
+        for (uint8_t j = 0; j < n && !g_bound && !g_cand; j++) if (tryDongle(boundSsid, found[j], ch)) return true;
       }
     }
 
@@ -1066,10 +1223,12 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
     //        skipped and the next one is tried. A bound dongle is hidden and does not answer this search.
     //    IT: Poi ogni dongle libero a turno, anche piu' di uno sullo stesso canale: uno che rifiuta o non risponde si
     //        salta e si prova il successivo. Un dongle legato e' nascosto e non risponde a questa ricerca.
-    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound; i++) {
+    //    EN: An OK during a try (candidate) stops it too: never two dongles for one scope.
+    //    IT: Anche un OK durante un tentativo (candidato) la ferma: mai due dongle per un mirino.
+    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand; i++) {
       const uint8_t ch = g_scopeChannels[i];
       const uint8_t n = scopeScan(OPENFIRE_SCOPE_SSID, ch, NULL, found, SCOPE_SCAN_MAX);
-      for (uint8_t j = 0; j < n && !g_bound; j++) if (tryDongle(OPENFIRE_SCOPE_SSID, found[j], ch)) return true;
+      for (uint8_t j = 0; j < n && !g_bound && !g_cand; j++) if (tryDongle(OPENFIRE_SCOPE_SSID, found[j], ch)) return true;
     }
   }
 }

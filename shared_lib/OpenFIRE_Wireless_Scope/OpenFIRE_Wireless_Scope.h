@@ -102,10 +102,12 @@ static inline void scopeBoundSsid(char *out, const uint8_t *scopeMac) {
 // PAIRING MESSAGES (UDP) / MESSAGGI DI ABBINAMENTO (UDP)
 // ===================================================================================
 // EN: Scope -> dongle: CONFIRM with a random number and the player, repeated with the same number until the OK.
-//     Dongle -> scope: OK, 3 times, with the same random number (again at every repeated CONFIRM).
+//     Dongle -> scope: OK, 3 times, with the same random number (again at every repeated CONFIRM); OK_BOUND instead
+//     of OK when the dongle is already bound to that scope, also if its network is still visible.
 //     Scope -> dongle: KEEPALIVE every second with the same number and player; the first one tells that the OK was read.
 // IT: Mirino -> dongle: CONFERMA con un numero casuale e il giocatore, ripetuta con lo stesso numero fino all'OK.
-//     Dongle -> mirino: OK, 3 volte, con lo stesso numero casuale (di nuovo a ogni CONFERMA ripetuta).
+//     Dongle -> mirino: OK, 3 volte, con lo stesso numero casuale (di nuovo a ogni CONFERMA ripetuta); OK_BOUND al
+//     posto di OK quando il dongle e' gia' legato a quel mirino, anche se la sua rete e' ancora visibile.
 //     Mirino -> dongle: KEEPALIVE ogni secondo con lo stesso numero e giocatore; il primo dice che l'OK e' stato letto.
 
 #define OPENFIRE_SCOPE_PAIR_MARKER   0x50   // 'P'
@@ -114,7 +116,8 @@ static inline void scopeBoundSsid(char *out, const uint8_t *scopeMac) {
 enum SCOPE_PAIR_MSG {
   SCOPE_PAIR_CONFIRM = 1,   // scope -> dongle / mirino -> dongle
   SCOPE_PAIR_OK      = 2,   // dongle -> scope / dongle -> mirino
-  SCOPE_PAIR_KEEPALIVE = 3  // scope -> dongle / mirino -> dongle
+  SCOPE_PAIR_KEEPALIVE = 3, // scope -> dongle / mirino -> dongle
+  SCOPE_PAIR_OK_BOUND = 4   // dongle -> scope: OK of a dongle already bound to it / OK di un dongle gia' legato a lui
 };
 
 typedef struct __attribute__ ((packed)) {
@@ -202,10 +205,12 @@ class WirelessScope_ {
   void begin();
 
   #ifdef SCOPE_DONGLE
-  // EN: Listens to the 4 channels and returns the freest one. skipMask: bit i = 1 excludes channel i of
-  //     OPENFIRE_SCOPE_CHANNELS (for RESCAN;SKIP from the PC daemon).
-  // IT: Ascolta i 4 canali e restituisce il piu' libero. skipMask: bit i = 1 esclude il canale i di
-  //     OPENFIRE_SCOPE_CHANNELS (per RESCAN;SKIP dal demone del PC).
+  // EN: Listens to the 4 channels (3 alternated passes, about 6 s) and returns the freest one, or 0 if no channel
+  //     could be listened to. skipMask: bit i = 1 excludes channel i of OPENFIRE_SCOPE_CHANNELS (for RESCAN;SKIP
+  //     from the PC daemon).
+  // IT: Ascolta i 4 canali (3 passate alternate, circa 6 s) e restituisce il piu' libero, o 0 se nessun canale si e'
+  //     potuto ascoltare. skipMask: bit i = 1 esclude il canale i di OPENFIRE_SCOPE_CHANNELS (per RESCAN;SKIP dal
+  //     demone del PC).
   uint8_t findBestChannel(uint8_t skipMask = 0);
   bool startAccessPoint(uint8_t ch);
   // EN: Blocking: waits until the scope of the pair is on the access point with a valid Confirm (the first pairing
@@ -279,7 +284,7 @@ class WirelessScope_ {
   void applyRadioSettings(wifi_interface_t ifx);
   #ifdef SCOPE_DONGLE
   void pairStep();                                  // one step of the pairing, not blocking / un passo dell'abbinamento, non bloccante
-  void pairReply(Scope_Pair_Msg msg);               // OK 3 times to the sender / OK 3 volte al mittente
+  void pairReply(Scope_Pair_Msg msg, bool bound);   // OK (or OK_BOUND) 3 times to the sender / OK (o OK_BOUND) 3 volte al mittente
   #endif // SCOPE_DONGLE
   #ifdef SCOPE
   bool tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch);   // connection, Confirm, OK, first keepalive / collegamento, Conferma, OK, primo keepalive
