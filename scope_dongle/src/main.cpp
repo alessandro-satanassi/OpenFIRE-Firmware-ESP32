@@ -160,7 +160,8 @@ void setup() {
         tft.setTextSize(2);
         tft.setTextColor(WHITE);
         #ifdef SCOPE_DONGLE_USB_DEBUG
-        g_tftMutex = xSemaphoreCreateMutex();
+        static StaticSemaphore_t tftMutexMem;   // fixed: never NULL / fisso: mai NULL
+        g_tftMutex = xSemaphoreCreateMutexStatic(&tftMutexMem);
         xTaskCreate(usbDebugTask, "usbDebug", 3072, NULL, 1, NULL);
         #endif // SCOPE_DONGLE_USB_DEBUG
       }

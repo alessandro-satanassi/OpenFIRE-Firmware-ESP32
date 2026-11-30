@@ -100,6 +100,10 @@
 // IT: Da chiamare una volta, dopo l'avvio del display e prima del task delle schermate di stato.
 void scopeVideoBegin(LGFX *display);
 
+// EN: From the loop of the main: starts the task of the video again if at the start there was no memory for it.
+// IT: Dal loop del main: riavvia il task del video se all'avvio non c'era memoria per lui.
+void scopeVideoService();
+
 // EN: Lock of the panel for the state screens: false if the video is on screen (nothing to draw).
 // IT: Blocco del pannello per le schermate di stato: false se il video e' sullo schermo (niente da disegnare).
 bool scopePanelTryLock();

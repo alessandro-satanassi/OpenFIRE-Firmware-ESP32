@@ -688,16 +688,31 @@ static void scopeVideoTask(void *param) {
   }
 }
 
-// EN: Stack of the task from the heap on purpose: on the C5 the heap includes also the LP SRAM (16 KB), that the
-//     allocator can use for stacks, while a fixed array always takes main SRAM, the one the Wi-Fi needs.
-//     The mutex is checked by scopePanelLock()/scopePanelTryLock() (NULL = no lock taken).
-// IT: Stack del task dallo heap apposta: sul C5 lo heap comprende anche la LP SRAM (16 KB), che l'allocatore puo' usare
-//     per gli stack, mentre un array fisso prende sempre SRAM principale, quella che serve al Wi-Fi.
-//     Il mutex lo controllano scopePanelLock()/scopePanelTryLock() (NULL = nessun blocco preso).
+// EN: Mutex of the panel in fixed memory (about 80 bytes): it never fails, so no NULL handle reaches xSemaphoreTake().
+//     Stack of the task from the heap on purpose: on the C5 the heap includes also the LP SRAM (16 KB), that the
+//     allocator can use for stacks, while a fixed array always takes main SRAM, the one the Wi-Fi needs. If the task
+//     cannot be created, scopeVideoService() tries again once per second.
+// IT: Mutex del pannello in memoria fissa (circa 80 byte): non fallisce mai, quindi a xSemaphoreTake() non arriva mai
+//     un handle NULL. Stack del task dallo heap apposta: sul C5 lo heap comprende anche la LP SRAM (16 KB), che
+//     l'allocatore puo' usare per gli stack, mentre un array fisso prende sempre SRAM principale, quella che serve al
+//     Wi-Fi. Se il task non si puo' creare, scopeVideoService() riprova una volta al secondo.
+static StaticSemaphore_t g_panelMutexMem;
+static bool              g_videoTaskOn = false;
+static uint32_t          g_videoTaskTryMs = 0;
+
+static void videoTaskStart() {
+  g_videoTaskTryMs = millis();
+  g_videoTaskOn = (xTaskCreate(scopeVideoTask, "scopeVideo", 6144, NULL, SCOPE_VIDEO_TASK_PRIO, NULL) == pdPASS);
+}
+
 void scopeVideoBegin(LGFX *display) {
   g_tft = display;
-  g_panelMutex = xSemaphoreCreateMutex();
-  xTaskCreate(scopeVideoTask, "scopeVideo", 6144, NULL, SCOPE_VIDEO_TASK_PRIO, NULL);
+  g_panelMutex = xSemaphoreCreateMutexStatic(&g_panelMutexMem);
+  videoTaskStart();
+}
+
+void scopeVideoService() {
+  if (!g_videoTaskOn && g_tft != NULL && (uint32_t)(millis() - g_videoTaskTryMs) >= 1000) videoTaskStart();
 }
 
 #endif // OPENFIRE_WIRELESS_ENABLE && ARDUINO_ARCH_ESP32 && SCOPE && USES_DISPLAY && USE_LOVYAN_GFX

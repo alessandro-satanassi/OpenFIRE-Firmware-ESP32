@@ -15,9 +15,9 @@
 
 #include "OpenFIRE_Wireless_Scope.h"
 #include "freertos/semphr.h"
+#include "lwip/sockets.h"
 #ifdef SCOPE
   #include "freertos/queue.h"
-  #include "lwip/sockets.h"
 #endif // SCOPE
 
 WirelessScope_ WirelessScope;
@@ -55,6 +55,7 @@ void WirelessScope_::applyRadioSettings(wifi_interface_t ifx) {
 #ifdef SCOPE_DONGLE
 static void scopeVideoInit();   // video queue and task, below / coda e task del video, piu' sotto
 static void videoFlush();       // empties the video queue, below / svuota la coda del video, piu' sotto
+static void scopeVideoEnsure(); // starts the video task again if needed, below / riavvia il task del video se serve, piu' sotto
 #endif // SCOPE_DONGLE
 
 #ifdef SCOPE
@@ -613,6 +614,7 @@ void WirelessScope_::pairReply(Scope_Pair_Msg msg, bool bound) {
 // IT: Un passo, non bloccante. La porta dell'abbinamento resta aperta: i keepalive del mirino arrivano li' ogni secondo.
 void WirelessScope_::pairStep() {
   if (!g_pairOpen) g_pairOpen = udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
+  scopeVideoEnsure();   // task of the video, if at the start there was no memory for it / task del video, se all'avvio non c'era memoria per lui
 
   // EN: Times read with sign: an event that writes its time just after millis() gives a small negative difference,
   //     not a huge one (that would remove a station just connected).
@@ -924,9 +926,40 @@ static bool videoNewerWaiting(uint16_t frame) {
   return newer;
 }
 
+// EN: Sending straight from the slice already in memory with sendto() on a BSD socket: WiFiUDP::write() copies every
+//     byte, one call each, into its own buffer before the same sendto(). For UDP lwIP does not use MSG_DONTWAIT (it is
+//     harmless): the send is handed to the lwIP task and a full Wi-Fi queue comes back as an error, as with WiFiUDP
+//     (handled as before: QFULL, new attempt in 1 ms).
+// IT: Invio diretto dalla fascia gia' in memoria con sendto() su un socket BSD: WiFiUDP::write() copia ogni byte, una
+//     chiamata ciascuno, nel suo buffer prima della stessa sendto(). Per UDP lwIP non usa MSG_DONTWAIT (e' innocuo):
+//     l'invio passa al task di lwIP e una coda Wi-Fi piena torna come errore, come con WiFiUDP (gestito come prima:
+//     QFULL, nuovo tentativo fra 1 ms).
+static int videoSocket() {
+  static int sock = -1;
+  if (sock >= 0) return sock;
+  sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (sock < 0) return -1;
+  // EN: Same source port as before; without it the packets leave from any port (the scope does not look at it).
+  // IT: Stessa porta di partenza di prima; senza, i pacchetti partono da una porta qualsiasi (il mirino non la guarda).
+  struct sockaddr_in local = {};
+  local.sin_family = AF_INET;
+  local.sin_port = htons(OPENFIRE_SCOPE_VIDEO_PORT);
+  local.sin_addr.s_addr = htonl(INADDR_ANY);
+  bind(sock, (struct sockaddr *)&local, sizeof(local));
+  return sock;
+}
+
+static bool videoSend(const uint8_t *data, uint16_t len) {
+  const int sock = videoSocket();
+  if (sock < 0) return false;
+  struct sockaddr_in to = {};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(OPENFIRE_SCOPE_VIDEO_PORT);
+  to.sin_addr.s_addr = (uint32_t)WirelessScope.ip_peer;   // network order, as in WiFiUDP / ordine di rete, come in WiFiUDP
+  return sendto(sock, data, len, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) == (int)len;
+}
+
 static void scopeVideoTask(void *param) {
-  WiFiUDP udp_video;
-  udp_video.begin(OPENFIRE_SCOPE_VIDEO_PORT);
   static uint8_t pkt[OPENFIRE_SCOPE_VIDEO_MAX_PACKET];
   uint16_t len = 0;
   uint32_t lastPresenceMs = 0;
@@ -940,9 +973,7 @@ static void scopeVideoTask(void *param) {
       const uint16_t frame = videoFrame(pkt);
       g_lastFrameSent = frame;
       for (uint8_t attempt = 0; attempt < OPENFIRE_SCOPE_TX_RETRY; attempt++) {
-        udp_video.beginPacket(WirelessScope.ip_peer, OPENFIRE_SCOPE_VIDEO_PORT);
-        udp_video.write(pkt, len);
-        if (udp_video.endPacket()) {
+        if (videoSend(pkt, len)) {
           WirelessScope.video_tx_bytes = WirelessScope.video_tx_bytes + len;
           break;
         }
@@ -976,17 +1007,28 @@ static void scopeVideoTask(void *param) {
       presence[SCOPE_VIDEO_B_Q]         = (g_pauseSeen && now - g_lastPauseMs < OPENFIRE_SCOPE_PAUSE_VALID_MS) ? 1 : 0;
       presence[SCOPE_VIDEO_B_PLAYER]    = WirelessScope.player;
       presence[SCOPE_VIDEO_B_SESSION]   = WirelessScope.video_session;
-      udp_video.beginPacket(WirelessScope.ip_peer, OPENFIRE_SCOPE_VIDEO_PORT);
-      udp_video.write(presence, sizeof(presence));
-      if (udp_video.endPacket()) WirelessScope.video_tx_bytes = WirelessScope.video_tx_bytes + sizeof(presence);
+      if (videoSend(presence, sizeof(presence))) WirelessScope.video_tx_bytes = WirelessScope.video_tx_bytes + sizeof(presence);
       lastPresenceMs = now;
     }
   }
 }
 
+// EN: Mutex in fixed memory (it never fails: no NULL handle). Stack of the task from the heap (on the C5 it can use the
+//     LP SRAM); if it cannot be created, pairStep() tries again once per second.
+// IT: Mutex in memoria fissa (non fallisce mai: nessun handle NULL). Stack del task dallo heap (sul C5 puo' usare la
+//     LP SRAM); se non si puo' creare, pairStep() riprova una volta al secondo.
+static StaticSemaphore_t g_vqMutexMem;
+static uint32_t          g_videoTaskTryMs = 0;
 static void scopeVideoInit() {
-  if (g_vqMutex == NULL) g_vqMutex = xSemaphoreCreateMutex();
-  if (g_videoTask == NULL) xTaskCreate(scopeVideoTask, "scopeVideo", 4096, NULL, 6, &g_videoTask);   // above the USB task (5): every packet goes out at once / sopra il task della USB (5): ogni pacchetto parte subito
+  if (g_vqMutex == NULL) g_vqMutex = xSemaphoreCreateMutexStatic(&g_vqMutexMem);
+  if (g_videoTask == NULL) {
+    g_videoTaskTryMs = millis();
+    if (xTaskCreate(scopeVideoTask, "scopeVideo", 4096, NULL, 6, &g_videoTask) != pdPASS) g_videoTask = NULL;   // above the USB task (5): every packet goes out at once / sopra il task della USB (5): ogni pacchetto parte subito
+  }
+}
+
+static void scopeVideoEnsure() {
+  if (g_videoTask == NULL && (uint32_t)(millis() - g_videoTaskTryMs) >= 1000) scopeVideoInit();
 }
 
 #endif // SCOPE_DONGLE

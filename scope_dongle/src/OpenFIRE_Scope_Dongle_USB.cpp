@@ -396,8 +396,16 @@ void scopeUsbBegin() {
     cfg.tx_buffer_size = USB_TX_BUFFER;
     if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) return;   // no USB: the radio works alone / niente USB: la radio lavora da sola
   }
-  g_usbTxMutex = xSemaphoreCreateMutex();
-  xTaskCreate(scopeUsbTask, "scopeUsb", 4096, NULL, 5, NULL);   // below the video task (6) / sotto il task del video (6)
+  // EN: Mutex in fixed memory (it never fails: no NULL handle). The task is created at power on, with the most memory
+  //     free: a few tries, 50 ms apart, cover a moment of shortage.
+  // IT: Mutex in memoria fissa (non fallisce mai: nessun handle NULL). Il task si crea all'accensione, con la massima
+  //     memoria libera: pochi tentativi, a 50 ms, coprono un momento di carenza.
+  static StaticSemaphore_t usbTxMutexMem;
+  if (g_usbTxMutex == NULL) g_usbTxMutex = xSemaphoreCreateMutexStatic(&usbTxMutexMem);
+  for (uint8_t i = 0; i < 10; i++) {
+    if (xTaskCreate(scopeUsbTask, "scopeUsb", 4096, NULL, 5, NULL) == pdPASS) break;   // below the video task (6) / sotto il task del video (6)
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
 }
 
 #endif // OPENFIRE_WIRELESS_ENABLE && ARDUINO_ARCH_ESP32 && SCOPE_DONGLE

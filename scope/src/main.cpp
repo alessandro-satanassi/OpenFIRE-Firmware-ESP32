@@ -440,5 +440,9 @@ void loop()
   // EN: Keepalive to the dongle once per second while paired. / IT: keepalive al dongle una volta al secondo mentre e' abbinato.
   WirelessScope.keepaliveService();
 
+  #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+    scopeVideoService();   // task of the video, if it could not start / task del video, se non e' potuto partire
+  #endif // USES_DISPLAY && USE_LOVYAN_GFX
+
   vTaskDelay(pdMS_TO_TICKS(1)); // Let's give the microcontroller some breathing room to avoid resets triggered by the Task Watchdog. / diamo un po' di respiro al micro per non incorrere in reset dal Task Watchdog
 }
