@@ -58,6 +58,12 @@ static bool      g_buffers = false;
 static uint8_t  *g_mcu[SCOPE_DEC_MCU_TABLE];
 static uint16_t *g_out[SCOPE_VIDEO_OUT_SLICES];
 static uint8_t   g_nOut = 0;
+// EN: The 2 output bands always needed, in fixed memory (internal, DMA capable on the C5): the video never lacks
+//     them at runtime. Only the extra bands (3-6) are taken from the heap, when the Wi-Fi margin allows it.
+// IT: Le 2 fasce di uscita sempre necessarie, in memoria fissa (interna, adatta al DMA sul C5): al video non mancano
+//     mai durante il funzionamento. Solo le fasce in piu' (3-6) si prendono dallo heap, quando il margine del Wi-Fi lo permette.
+#define SCOPE_VIDEO_FIXED_BANDS  2
+alignas(16) static uint16_t g_outFixed[SCOPE_VIDEO_FIXED_BANDS][BAND_BYTES / 2];
 
 #ifdef SCOPE_VIDEO_DEBUG
 // EN: Counters of the last video, from its start to its end (shown when the video is over).
@@ -415,8 +421,8 @@ static void processPending(const int *pend, int n) {
 // MEMORY / MEMORIA
 // ===================================================================================
 // EN: Taken at the first pairing: table of the frame in the fixed array, then the output bands of 3.75 KB (DMA
-//     memory): 2 always, the others (up to SCOPE_VIDEO_OUT_SLICES) only while SCOPE_VIDEO_HEAP_MARGIN stays free for
-//     the Wi-Fi. They are kept until the reset.
+//     memory): the 2 fixed ones always, the others from the heap (up to SCOPE_VIDEO_OUT_SLICES) only while
+//     SCOPE_VIDEO_HEAP_MARGIN stays free for the Wi-Fi. They are kept until the reset.
 #ifdef SCOPE_VIDEO_DEBUG_USB_ON
 // EN: ESP-IDF driver, not Serial (not started anywhere in the scope). Installed only after the output bands: the video
 //     takes its memory first, as without this debug, and the driver what is left (about 1.5 KB).
@@ -435,8 +441,8 @@ static void usbDebugBegin() {
 #endif // SCOPE_VIDEO_DEBUG_USB_ON
 
 // IT: Presa al primo abbinamento: tabella del frame nell'array fisso, poi le fasce di uscita da 3,75 KB (memoria DMA):
-//     2 sempre, le altre (fino a SCOPE_VIDEO_OUT_SLICES) solo se restano liberi SCOPE_VIDEO_HEAP_MARGIN per il Wi-Fi.
-//     Restano fino al reset.
+//     le 2 fisse sempre, le altre dallo heap (fino a SCOPE_VIDEO_OUT_SLICES) solo se restano liberi
+//     SCOPE_VIDEO_HEAP_MARGIN per il Wi-Fi. Restano fino al reset.
 static bool allocBuffers() {
   if (g_buffers) return true;
   if (scopeDecMcuCount() > SCOPE_DEC_MCU_CODED) {   // never with the 240x240 circle / mai col cerchio 240x240
@@ -446,19 +452,12 @@ static bool allocBuffers() {
     return false;
   }
   uint8_t n = 0;
+  for (; n < SCOPE_VIDEO_FIXED_BANDS; n++) g_out[n] = g_outFixed[n];
   while (n < SCOPE_VIDEO_OUT_SLICES) {
-    if (n >= 2 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < (size_t)SCOPE_VIDEO_HEAP_MARGIN + BAND_BYTES) break;
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < (size_t)SCOPE_VIDEO_HEAP_MARGIN + BAND_BYTES) break;
     g_out[n] = (uint16_t *)heap_caps_malloc(BAND_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (g_out[n] == NULL) break;
     n++;
-  }
-  if (n < 2) {
-    for (uint8_t i = 0; i < n; i++) heap_caps_free(g_out[i]);
-    #ifdef SCOPE_VIDEO_DEBUG
-    snprintf(d_mem, sizeof(d_mem), "NO MEM F%u B%u", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-             (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
-    #endif // SCOPE_VIDEO_DEBUG
-    return false;
   }
   uint8_t *const piece = g_shared;
   const uint8_t count = (uint8_t)scopeDecMcuCount();
@@ -689,6 +688,12 @@ static void scopeVideoTask(void *param) {
   }
 }
 
+// EN: Stack of the task from the heap on purpose: on the C5 the heap includes also the LP SRAM (16 KB), that the
+//     allocator can use for stacks, while a fixed array always takes main SRAM, the one the Wi-Fi needs.
+//     The mutex is checked by scopePanelLock()/scopePanelTryLock() (NULL = no lock taken).
+// IT: Stack del task dallo heap apposta: sul C5 lo heap comprende anche la LP SRAM (16 KB), che l'allocatore puo' usare
+//     per gli stack, mentre un array fisso prende sempre SRAM principale, quella che serve al Wi-Fi.
+//     Il mutex lo controllano scopePanelLock()/scopePanelTryLock() (NULL = nessun blocco preso).
 void scopeVideoBegin(LGFX *display) {
   g_tft = display;
   g_panelMutex = xSemaphoreCreateMutex();

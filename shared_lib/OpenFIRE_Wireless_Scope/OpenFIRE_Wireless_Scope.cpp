@@ -18,7 +18,6 @@
 #ifdef SCOPE
   #include "freertos/queue.h"
   #include "lwip/sockets.h"
-  #include "esp_heap_caps.h"
 #endif // SCOPE
 
 WirelessScope_ WirelessScope;
@@ -60,7 +59,6 @@ static void videoFlush();       // empties the video queue, below / svuota la co
 
 #ifdef SCOPE
 static void scopeRxInit();          // video reception, below / ricezione del video, piu' sotto
-static void scopeKeepaliveInit();   // keepalive, below / keepalive, piu' sotto
 
 // EN: Pair of the scope, in RAM only: BSSID and channel of its dongle, fixed until the restart of the scope.
 //     Bound only when the dongle answers OK on the hidden name made from the MAC of this scope: that name exists
@@ -180,7 +178,6 @@ void WirelessScope_::begin() {
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_CONNECTED);
     scopeRxInit();
-    scopeKeepaliveInit();
   #endif // SCOPE
 }
 
@@ -1239,35 +1236,33 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
 // EN: One keepalive per second to the dongle while paired, also without video and with the display off: it keeps the
 //     station alive for the driver of the access point (10 s of silence and the dongle frees the place). Same nonce
 //     and player of the pairing: the dongle ignores the keepalives of an old pair.
+//     Called by the loop of the main, which is free while paired: no task of its own (its stack, about 3 KB of
+//     internal memory, was missing to the output bands of the video).
 // IT: Un keepalive al secondo al dongle mentre e' abbinato, anche senza video e con il display spento: tiene viva la
 //     stazione per il driver dell'access point (10 s di silenzio e il dongle libera il posto). Stesso numero casuale
 //     e giocatore dell'abbinamento: il dongle ignora i keepalive di una coppia vecchia.
-static void scopeKeepaliveTask(void *param) {
-  int sock = -1;
+//     Chiamata dal loop del main, che e' libero mentre e' abbinato: nessun task suo (il suo stack, circa 3 KB di
+//     memoria interna, mancava alle fasce di uscita del video).
+void WirelessScope_::keepaliveService() {
+  static int sock = -1;
+  scopeRxInit();   // the task of the reception, if it could not be created at the start (nothing to do otherwise) / il task della ricezione, se all'avvio non si e' potuto creare (altrimenti niente da fare)
+  static uint32_t lastMs = 0;
+  if (link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
+  if ((uint32_t)(millis() - lastMs) < OPENFIRE_SCOPE_KEEPALIVE_MS) return;
+  lastMs = millis();
+  if (sock < 0) {
+    sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sock < 0) return;
+  }
   struct sockaddr_in to = {};
   to.sin_family = AF_INET;
   to.sin_port = htons(OPENFIRE_SCOPE_PAIR_PORT);
   const uint8_t ip[4] = { OPENFIRE_SCOPE_DONGLE_IP };
   memcpy(&to.sin_addr.s_addr, ip, 4);   // network order / ordine di rete
-
-  for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(OPENFIRE_SCOPE_KEEPALIVE_MS));
-    if (WirelessScope.link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) continue;
-    if (sock < 0) {
-      sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-      if (sock < 0) continue;
-    }
-    const Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_KEEPALIVE,
-                                 WirelessScope.player, g_pairNonce };
-    // EN: A failed send (link just lost) is not repeated: the next one is in a second. / IT: un invio fallito (collegamento appena perso) non si ripete: il prossimo e' fra un secondo.
-    sendto(sock, &msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));
-  }
-}
-
-static void scopeKeepaliveInit() {
-  static bool started = false;
-  if (started) return;
-  started = (xTaskCreate(scopeKeepaliveTask, "scopeKeep", 2560, NULL, 2, NULL) == pdPASS);
+  const Scope_Pair_Msg msg = { OPENFIRE_SCOPE_PAIR_MARKER, OPENFIRE_SCOPE_PAIR_VERSION, SCOPE_PAIR_MSG::SCOPE_PAIR_KEEPALIVE,
+                               player, g_pairNonce };
+  // EN: A failed send (link just lost) is not repeated: the next one is in a second. / IT: un invio fallito (collegamento appena perso) non si ripete: il prossimo e' fra un secondo.
+  sendto(sock, &msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));
 }
 
 // ===================================================================================
@@ -1283,7 +1278,19 @@ static void scopeKeepaliveInit() {
 //     a 4 (una fascia normale da ~300 byte non tiene piu' un posto intero da 1412 byte). Con l'anello pieno il pacchetto
 //     si legge comunque e si perde (video_rx_full), cosi' lwIP non trattiene mai pacchetti vecchi. Il decoder prende le
 //     fasce da g_rxFull in ordine di arrivo e le rende con videoRelease(): lo spazio torna libero nello stesso ordine.
-static uint8_t      *g_rxRing = NULL;                       // OPENFIRE_SCOPE_RX_BYTES
+// EN: Ring and queue in fixed memory, reserved at the build: they cannot be missing at runtime (the ring is larger
+//     than the LP SRAM, so it would take main SRAM anyway). The stack of the task instead from the heap: on the C5 the
+//     heap includes also the LP SRAM (16 KB), that the allocator can use for stacks, while a fixed array always takes
+//     main SRAM, the one the Wi-Fi needs. Its creation is checked and tried again until it succeeds.
+// IT: Anello e coda in memoria fissa, riservata alla compilazione: non possono mancare durante il funzionamento
+//     (l'anello e' piu' grande della LP SRAM, quindi prenderebbe comunque SRAM principale). Lo stack del task invece
+//     dallo heap: sul C5 lo heap comprende anche la LP SRAM (16 KB), che l'allocatore puo' usare per gli stack, mentre
+//     un array fisso prende sempre SRAM principale, quella che serve al Wi-Fi. La sua creazione si controlla e si
+//     riprova finche' riesce.
+alignas(4) static uint8_t g_rxRing[OPENFIRE_SCOPE_RX_BYTES];
+static StaticQueue_t g_rxFullQueue;
+static uint8_t       g_rxFullStorage[OPENFIRE_SCOPE_RX_PACKETS];
+static bool          g_rxTaskOn = false;
 static uint16_t      g_rxOff[OPENFIRE_SCOPE_RX_PACKETS];    // start of the slice / inizio della fascia
 static uint16_t      g_rxLen[OPENFIRE_SCOPE_RX_PACKETS];    // length of the slice / lunghezza della fascia
 static uint16_t      g_rxEnd[OPENFIRE_SCOPE_RX_PACKETS];    // end of its space / fine del suo spazio
@@ -1418,14 +1425,8 @@ static void scopeRxTask(void *param) {
 }
 
 static void scopeRxInit() {
-  if (g_rxRing != NULL) return;
-  g_rxRing = (uint8_t *)heap_caps_malloc(OPENFIRE_SCOPE_RX_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  g_rxFull = xQueueCreate(OPENFIRE_SCOPE_RX_PACKETS, sizeof(uint8_t));
-  if (g_rxRing == NULL || g_rxFull == NULL) {
-    log_e("scope video: no memory for the ring / nessuna memoria per l'anello");
-    return;
-  }
-  xTaskCreate(scopeRxTask, "scopeRx", 3072, NULL, OPENFIRE_SCOPE_RX_TASK_PRIO, NULL);
+  if (g_rxFull == NULL) g_rxFull = xQueueCreateStatic(OPENFIRE_SCOPE_RX_PACKETS, sizeof(uint8_t), g_rxFullStorage, &g_rxFullQueue);
+  if (!g_rxTaskOn) g_rxTaskOn = (xTaskCreate(scopeRxTask, "scopeRx", 3072, NULL, OPENFIRE_SCOPE_RX_TASK_PRIO, NULL) == pdPASS);
 }
 
 int WirelessScope_::videoReceive(uint32_t wait_ms) {

@@ -277,6 +277,10 @@ class WirelessScope_ {
   // EN: The video module tells when the video is on screen (phase 3 for the S3). Only PAIRED <-> VIDEO: never over a lost link.
   // IT: Il modulo video comunica quando il video e' sullo schermo (fase 3 per l'S3). Solo PAIRED <-> VIDEO: mai sopra un collegamento perso.
   void videoActive(bool on);
+
+  // EN: Keepalive to the dongle once per second while paired: to be called by the loop of the main.
+  // IT: Keepalive al dongle una volta al secondo mentre e' abbinato: da chiamare dal loop del main.
+  void keepaliveService();
   #endif // SCOPE
 
   private:

@@ -437,5 +437,8 @@ void loop()
   // IT: Il mirino e' uscito dalla rete del dongle (collegamento perso): stesso abbinamento di nuovo, con lo stesso giocatore.
   if (WirelessScope.link_state == SCOPE_LINK_STATE::SCOPE_LINK_SEARCH) WirelessScope.connection_scope(scope_player);
 
+  // EN: Keepalive to the dongle once per second while paired. / IT: keepalive al dongle una volta al secondo mentre e' abbinato.
+  WirelessScope.keepaliveService();
+
   vTaskDelay(pdMS_TO_TICKS(1)); // Let's give the microcontroller some breathing room to avoid resets triggered by the Task Watchdog. / diamo un po' di respiro al micro per non incorrere in reset dal Task Watchdog
 }
