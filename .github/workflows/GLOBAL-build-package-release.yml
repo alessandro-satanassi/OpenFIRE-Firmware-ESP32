@@ -351,6 +351,88 @@ jobs:
           path: pedal/OpenFIRE-PEDAL-${{ matrix.boards }}.bin
           if-no-files-found: error
 
+  build_scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    name: Build SCOPE
+    strategy:
+      matrix:
+        include:
+          - name: 'WAVESHARE_ESP32_C5_ZERO_N4'
+            boards: 'WAVESHARE_ESP32_C5_ZERO_N4'
+            chip: 'esp32c5'
+            flash_size: '4MB'
+            flash_mode: 'qio'
+            flash_freq: '80m'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install --upgrade platformio rich_click intelhex esp-pylib esptool
+      - uses: actions/cache@v5
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+      - if: (matrix.chip == 'esp32c5')
+        run: |
+          cd scope
+          pio run -e ${{ matrix.boards }}
+          # ESP32-C5 bootloader lives at 0x2000; merge_bin pads 0x0000..0x1FFF with 0xFF so the output flashes at 0x0000.
+          python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip ${{ matrix.chip }} merge_bin -o OpenFIRE-SCOPE-${{ matrix.boards }}.bin --flash_mode ${{ matrix.flash_mode }} --flash_freq ${{ matrix.flash_freq }} --flash_size ${{ matrix.flash_size }} \
+            0x2000 .pio/build/${{ matrix.boards }}/bootloader.bin \
+            0x8000 .pio/build/${{ matrix.boards }}/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 .pio/build/${{ matrix.boards }}/firmware.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenFIRE-SCOPE-${{ matrix.boards }}
+          path: scope/OpenFIRE-SCOPE-${{ matrix.boards }}.bin
+          if-no-files-found: error
+
+  build_scope_dongle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    name: Build SCOPE DONGLE
+    strategy:
+      matrix:
+        include:
+          - name: 'WAVESHARE_ESP32_C5_ZERO_N4'
+            boards: 'WAVESHARE_ESP32_C5_ZERO_N4'
+            chip: 'esp32c5'
+            flash_size: '4MB'
+            flash_mode: 'qio'
+            flash_freq: '80m'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install --upgrade platformio rich_click intelhex esp-pylib esptool
+      - uses: actions/cache@v5
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+      - if: (matrix.chip == 'esp32c5')
+        run: |
+          cd scope_dongle
+          pio run -e ${{ matrix.boards }}
+          # ESP32-C5 bootloader lives at 0x2000; merge_bin pads 0x0000..0x1FFF with 0xFF so the output flashes at 0x0000.
+          python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip ${{ matrix.chip }} merge_bin -o OpenFIRE-SCOPE_DONGLE-${{ matrix.boards }}.bin --flash_mode ${{ matrix.flash_mode }} --flash_freq ${{ matrix.flash_freq }} --flash_size ${{ matrix.flash_size }} \
+            0x2000 .pio/build/${{ matrix.boards }}/bootloader.bin \
+            0x8000 .pio/build/${{ matrix.boards }}/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 .pio/build/${{ matrix.boards }}/firmware.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenFIRE-SCOPE_DONGLE-${{ matrix.boards }}
+          path: scope_dongle/OpenFIRE-SCOPE_DONGLE-${{ matrix.boards }}.bin
+          if-no-files-found: error
+
   # ==========================================
   # 2. PACKAGE ASSETS (PARALLELO)
   # ==========================================
@@ -548,12 +630,124 @@ jobs:
           name: OpenFIRE-PEDAL-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
           path: ${{ github.workspace }}/OpenFIRE-PEDAL-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
 
+  package_scope:
+    needs: build_scope
+    if: ${{ github.event.inputs.sistemi_operativi == 'yes' }}
+    runs-on: ${{ matrix.os_config.runner }}
+    strategy:
+      matrix:
+        boards:
+          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'qio', flash_freq: '80m' }
+        os_config:
+          - { name: windows-64bit, runner: windows-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-windows-amd64.zip', esptool_tipo_file: zip, esptool_path_in_zip: 'esptool-windows-amd64/', esptool_filename_in_zip: 'esptool.exe', script_name: 'flash_firmware.bat' }
+          - { name: linux-amd-64bit, runner: ubuntu-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-linux-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-linux-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
+          - { name: macos-64bit, runner: macos-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-macos-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-macos-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenFIRE-SCOPE-${{ matrix.boards.name }}
+          path: ./downloaded_firmware
+      - shell: bash
+        run: |
+          mkdir staging_dir
+          mv ./downloaded_firmware/OpenFIRE-SCOPE-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
+      - shell: bash 
+        run: |
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
+          if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
+      - shell: bash 
+        run: |
+          SCRIPT_PATH="staging_dir/${{ matrix.os_config.script_name }}"
+          if [[ "${{ matrix.os_config.name }}" == "windows-64bit" ]]; then
+          cat <<EOF > "$SCRIPT_PATH"
+          @echo off
+          echo Flashing OpenFIRE SCOPE Firmware for board: ${{ matrix.boards.name }}
+          ${{ matrix.os_config.esptool_filename_in_zip }} --chip ${{ matrix.boards.chip }} --baud 460800 write-flash -z --flash-mode ${{ matrix.boards.flash_mode }} --flash-freq ${{ matrix.boards.flash_freq }} 0x0000 firmware.bin
+          pause
+          EOF
+          else
+          cat <<EOF > "$SCRIPT_PATH"
+          #!/bin/bash
+          ./${{ matrix.os_config.esptool_filename_in_zip }} --chip ${{ matrix.boards.chip }} --baud 460800 write-flash -z --flash-mode ${{ matrix.boards.flash_mode }} --flash-freq ${{ matrix.boards.flash_freq }} 0x0000 firmware.bin
+          EOF
+          chmod +x "$SCRIPT_PATH"
+          fi
+      - shell: bash
+        run: |
+          ARCHIVE_FILENAME="OpenFIRE-SCOPE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip"
+          if [[ "${{ matrix.os_config.name }}" == "windows-64bit" ]]; then
+            powershell -Command "Compress-Archive -Path staging_dir\* -DestinationPath ${{ github.workspace }}/$ARCHIVE_FILENAME -Force"
+          else
+            (cd staging_dir && zip -r "${{ github.workspace }}/$ARCHIVE_FILENAME" .)
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenFIRE-SCOPE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
+          path: ${{ github.workspace }}/OpenFIRE-SCOPE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
+
+  package_scope_dongle:
+    needs: build_scope_dongle
+    if: ${{ github.event.inputs.sistemi_operativi == 'yes' }}
+    runs-on: ${{ matrix.os_config.runner }}
+    strategy:
+      matrix:
+        boards:
+          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'qio', flash_freq: '80m' }
+        os_config:
+          - { name: windows-64bit, runner: windows-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-windows-amd64.zip', esptool_tipo_file: zip, esptool_path_in_zip: 'esptool-windows-amd64/', esptool_filename_in_zip: 'esptool.exe', script_name: 'flash_firmware.bat' }
+          - { name: linux-amd-64bit, runner: ubuntu-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-linux-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-linux-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
+          - { name: macos-64bit, runner: macos-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-macos-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-macos-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}
+          path: ./downloaded_firmware
+      - shell: bash
+        run: |
+          mkdir staging_dir
+          mv ./downloaded_firmware/OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
+      - shell: bash 
+        run: |
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
+          if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
+      - shell: bash 
+        run: |
+          SCRIPT_PATH="staging_dir/${{ matrix.os_config.script_name }}"
+          if [[ "${{ matrix.os_config.name }}" == "windows-64bit" ]]; then
+          cat <<EOF > "$SCRIPT_PATH"
+          @echo off
+          echo Flashing OpenFIRE SCOPE DONGLE Firmware for board: ${{ matrix.boards.name }}
+          ${{ matrix.os_config.esptool_filename_in_zip }} --chip ${{ matrix.boards.chip }} --baud 460800 write-flash -z --flash-mode ${{ matrix.boards.flash_mode }} --flash-freq ${{ matrix.boards.flash_freq }} 0x0000 firmware.bin
+          pause
+          EOF
+          else
+          cat <<EOF > "$SCRIPT_PATH"
+          #!/bin/bash
+          ./${{ matrix.os_config.esptool_filename_in_zip }} --chip ${{ matrix.boards.chip }} --baud 460800 write-flash -z --flash-mode ${{ matrix.boards.flash_mode }} --flash-freq ${{ matrix.boards.flash_freq }} 0x0000 firmware.bin
+          EOF
+          chmod +x "$SCRIPT_PATH"
+          fi
+      - shell: bash
+        run: |
+          ARCHIVE_FILENAME="OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip"
+          if [[ "${{ matrix.os_config.name }}" == "windows-64bit" ]]; then
+            powershell -Command "Compress-Archive -Path staging_dir\* -DestinationPath ${{ github.workspace }}/$ARCHIVE_FILENAME -Force"
+          else
+            (cd staging_dir && zip -r "${{ github.workspace }}/$ARCHIVE_FILENAME" .)
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
+          path: ${{ github.workspace }}/OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}-${{ matrix.os_config.name }}.zip
+
 # ==========================================
   # 3. SYNC FIRMWARE TO WEB FLASHER REPOSITORY
   # ==========================================
   sync_web_firmware:
-    #needs: [build_lightgun, build_dongle, build_pedal]
-    needs: [version, package_lightgun, package_dongle, package_pedal]
+    #needs: [build_lightgun, build_dongle, build_pedal, build_scope, build_scope_dongle]
+    needs: [version, package_lightgun, package_dongle, package_pedal, package_scope, package_scope_dongle]
     runs-on: ubuntu-latest
 
     concurrency:
@@ -667,10 +861,10 @@ jobs:
           manifest = {
               'version': tag_name,
               'files': [],
-              'supported_boards': {'LIGHTGUN': [], 'DONGLE': [], 'PEDAL': []}
+              'supported_boards': {'LIGHTGUN': [], 'DONGLE': [], 'PEDAL': [], 'SCOPE': [], 'SCOPE_DONGLE': []}
           }
           for source in sorted(Path('all_binaries').rglob('*.bin')):
-              match = re.fullmatch(r'OpenFIRE-(LIGHTGUN|DONGLE|PEDAL)-([A-Za-z0-9_]+)\.bin', source.name)
+              match = re.fullmatch(r'OpenFIRE-(LIGHTGUN|DONGLE|PEDAL|SCOPE|SCOPE_DONGLE)-([A-Za-z0-9_]+)\.bin', source.name)
               if (not match or source.is_symlink() or not source.is_file() or
                   source.stat().st_size == 0 or source.name in binaries):
                   raise RuntimeError(f'Invalid, empty or duplicate binary: {source}')
@@ -678,15 +872,16 @@ jobs:
               binaries[source.name] = source
               manifest['supported_boards'][device].append(board)
           if not all(manifest['supported_boards'].values()):
-              raise RuntimeError('Missing Lightgun, Dongle or Pedal binaries')
+              raise RuntimeError('Missing Lightgun, Dongle, Pedal, Scope or Scope Dongle binaries')
           manifest['files'] = sorted(binaries)
 
           # Only the previews used by the WebFlasher's board table (img fields).
-          # These five shared files cover all Lightgun, Dongle and Pedal entries.
+          # These six shared files cover all Lightgun, Dongle, Pedal, Scope and Scope Dongle entries.
           pictures_dir = source_repo / 'docs/board_scheme'
           required_pictures = {
               'ESP32S3-Devkit-C.svg', 'esp32-s3-pico.svg', 'esp32-s3-zero.svg',
-              'LILYGO-T-Dongle-S3-ESP32-S3.svg', 'esp32-s3-pocket-dongle-s3.svg'
+              'LILYGO-T-Dongle-S3-ESP32-S3.svg', 'esp32-s3-pocket-dongle-s3.svg',
+              'esp32-c5-zero.svg'
           }
           pictures = [pictures_dir / name for name in sorted(required_pictures)]
           if (pictures_dir.is_symlink() or not pictures_dir.is_dir() or
@@ -920,7 +1115,7 @@ jobs:
   # ==========================================
   create_global_release:
     # A disabled sync may be skipped; every requested sync must explicitly succeed.
-    needs: [version, package_lightgun, package_dongle, package_pedal, sync_web_firmware, sync_webapp]
+    needs: [version, package_lightgun, package_dongle, package_pedal, package_scope, package_scope_dongle, sync_web_firmware, sync_webapp]
     runs-on: ubuntu-latest
     env:
       # Tag, titolo e flag di pre-release della versione compilata: vedi il job "version".
@@ -933,6 +1128,8 @@ jobs:
           needs.package_lightgun.result == 'success' &&
           needs.package_dongle.result == 'success' &&
           needs.package_pedal.result == 'success' &&
+          needs.package_scope.result == 'success' &&
+          needs.package_scope_dongle.result == 'success' &&
           (github.event.inputs.update_webflasher != 'true' || needs.sync_web_firmware.result == 'success') &&
           (github.event.inputs.update_webapp != 'true' || needs.sync_webapp.result == 'success') }}
     steps:

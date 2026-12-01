@@ -52,7 +52,7 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
 
 ---
 
-### Supported Boards (ESP32-S3)
+### Supported Boards (ESP32-S3 & ESP32-C5)
 
 <table>
   <tr>
@@ -61,6 +61,7 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-zero.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-S3-ESP32-S3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-pocket-dongle-s3.svg" width="100%"></td>
+    <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-c5-zero.svg" width="100%"></td>
   </tr>
 </table>
 
@@ -86,6 +87,12 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
 - **WAVESHARE_ESP32_S3_PICO**
 - **WAVESHARE_ESP32_S3_ZERO_N8R8** *(Mini)*
 - **WAVESHARE_ESP32_S3_ZERO_N4R2** *(Mini)*
+
+***Scope (ESP32-C5):***
+- **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
+
+***Scope Dongle (ESP32-C5):***
+- **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
 
 ---
 
@@ -134,6 +141,14 @@ A single firmware file is provided for each board.
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_PICO.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_PICO.bin)
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8.bin)
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2.bin)
+
+#### ***Scope:***
+
+- [OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
+
+#### ***Scope Dongle:***
+
+- [OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
 
 ---
 
@@ -211,10 +226,28 @@ The script will guide you through the installation and automatically search for 
   - [Download for WAVESHARE_ESP32_S3_ZERO_N8R8](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8-macos-64bit.zip)
   - [Download for WAVESHARE_ESP32_S3_ZERO_N4R2](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2-macos-64bit.zip)
 
+#### ***Scope:***
+The script will guide you through the installation and automatically search for the serial port.
+* **Windows (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+* **Linux (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+* **MacOS (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+
+#### ***Scope Dongle:***
+The script will guide you through the installation and automatically search for the serial port.
+* **Windows (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+* **Linux (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+* **MacOS (64bit)**
+  - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+
 ---
 
 #### Compatibility
-Compatibility between **lightgun**, **dongle**, and **pedal** is guaranteed using the firmware listed above.
+Compatibility between **lightgun**, **dongle**, **pedal**, **scope**, and **scope dongle** is guaranteed using the firmware listed above.
 
 Configure the lightgun with the official **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=en)** using Chrome or Edge on a computer, or with the integrated offline WebApp. Configuration Apps for earlier firmware are not compatible with the new configuration protocol.
 
@@ -274,7 +307,7 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
 
 ---
 
-### Schede Supportate (ESP32-S3)
+### Schede Supportate (ESP32-S3 e ESP32-C5)
 
 <table>
   <tr>
@@ -283,6 +316,7 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-zero.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-S3-ESP32-S3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-pocket-dongle-s3.svg" width="100%"></td>
+    <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-c5-zero.svg" width="100%"></td>
   </tr>
 </table>
 
@@ -308,6 +342,12 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
 - **WAVESHARE_ESP32_S3_PICO**
 - **WAVESHARE_ESP32_S3_ZERO_N8R8** *(Mini)*
 - **WAVESHARE_ESP32_S3_ZERO_N4R2** *(Mini)*
+
+***Scope (ESP32-C5):***
+- **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
+
+***Scope Dongle (ESP32-C5):***
+- **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
 
 ---
 
@@ -356,6 +396,14 @@ Viene fornito un singolo file firmware per ogni scheda.
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_PICO.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_PICO.bin)
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8.bin)
 - [OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2.bin)
+
+#### ***Scope:***
+
+- [OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
+
+#### ***Scope Dongle:***
+
+- [OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
 
 ---
 
@@ -433,10 +481,28 @@ Lo script ti guiderà nell'installazione e cercherà automaticamente la porta se
   - [Download per WAVESHARE_ESP32_S3_ZERO_N8R8](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N8R8-macos-64bit.zip)
   - [Download per WAVESHARE_ESP32_S3_ZERO_N4R2](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-PEDAL-WAVESHARE_ESP32_S3_ZERO_N4R2-macos-64bit.zip)
 
+#### ***Scope:***
+Lo script ti guiderà nell'installazione e cercherà automaticamente la porta seriale.
+* **Windows (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+* **Linux (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+* **MacOS (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+
+#### ***Scope Dongle:***
+Lo script ti guiderà nell'installazione e cercherà automaticamente la porta seriale.
+* **Windows (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+* **Linux (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+* **MacOS (64bit)**
+  - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+
 ---
 
 #### Compatibilità
-La compatibilità tra **lightgun**, **dongle** e **pedal** è garantita utilizzando i firmware sopra elencati.
+La compatibilità tra **lightgun**, **dongle**, **pedal**, **scope** e **scope dongle** è garantita utilizzando i firmware sopra elencati.
 
 Configura la lightgun con la **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it)** ufficiale usando Chrome o Edge su computer, oppure con la WebApp offline integrata. Le App di configurazione dei firmware precedenti non sono compatibili con il nuovo protocollo di configurazione.
 
