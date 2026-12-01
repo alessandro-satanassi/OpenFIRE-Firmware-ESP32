@@ -65,6 +65,7 @@
 //     il cambio di giocatore a caldo non esiste.
 volatile uint8_t scope_player = 0;
 volatile bool scope_display_on = true;   // from the Display of the S3 / dal Display dell'S3
+static volatile bool g_scopeSleepRequest = false;   // UART -> main loop / UART -> loop principale
 
 // ===================================================================================
 // ROLL OF THE LIGHTGUN / ROLL DELLA LIGHTGUN
@@ -103,6 +104,9 @@ volatile bool scope_logo_spin_on = false;
 //     poi, e manda il Roll solo quando cambia. Nessuna risposta al Roll. A un Ciao dell'S3 (firmware precedente) si
 //     risponde ancora con Presente.
 #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
+  #include "esp_sleep.h"
+  #include "driver/uart.h"
+  #include "driver/uart_wakeup.h"
   #define SCOPE_UART               Serial1
   #define SCOPE_UART_BAUD          115200
   #define SCOPE_UART_START         0xA5
@@ -114,9 +118,13 @@ volatile bool scope_logo_spin_on = false;
   #define SCOPE_UART_CMD_PLAYER    0x02   // player (1-4) / giocatore (1-4)
   #define SCOPE_UART_CMD_ROLL      0x03   // int8 degrees -90..+90 (see scope_roll) / gradi int8 -90..+90 (vedi scope_roll)
   #define SCOPE_UART_CMD_DISPLAY   0x04   // 0 off, 1 on / 0 spento, 1 acceso
+  #define SCOPE_UART_CMD_SLEEP     0x05   // enter light sleep / entra in light sleep
+  #define SCOPE_UART_CMD_WAKE      0x06   // resume or cancel entry / riprendi o annulla l'ingresso
   // scope -> S3 / mirino -> S3
   #define SCOPE_UART_MSG_PRESENT   0x81   // protocol version, firmware major, minor, patch, player known (0/1) / versione protocollo, firmware major, minor, patch, giocatore noto (0/1)
   #define SCOPE_UART_MSG_INPUTS    0x83   // reserved: buttons and wheel / riservato: tasti e rotellina
+
+  static volatile bool g_scopeWakePresent = false;
 
   static uint8_t scopeUartCrc8Step(uint8_t crc, uint8_t value) {
     crc ^= value;
@@ -137,13 +145,11 @@ volatile bool scope_logo_spin_on = false;
     SCOPE_UART.write(frame, 4 + length);
   }
 
-  // EN: Present: protocol version, firmware major, minor, patch, and 1 if the player is already known (0 = just switched
-  //     on: the gun sends at once the current roll, the scope starts from 0).
-  // IT: Presente: versione protocollo, firmware major, minor, patch, e 1 se il giocatore e' gia' noto (0 = appena acceso:
-  //     la pistola manda subito il roll attuale, il mirino parte da 0).
-  static void scopeUartSendPresent() {
+  // EN: Present: protocol version, firmware major, minor, patch, and 0 if the gun must resend its current roll.
+  // IT: Presente: versione protocollo, firmware major, minor, patch, e 0 se la pistola deve rimandare subito il roll.
+  static void scopeUartSendPresent(bool resyncRoll = false) {
     const uint8_t present[5] = { SCOPE_UART_PROTOCOL, OPENFIRE_SCOPE_VERSION_MAJOR, OPENFIRE_SCOPE_VERSION_MINOR,
-                                 OPENFIRE_SCOPE_VERSION_PATCH, (uint8_t)(scope_player != 0 ? 1 : 0) };
+                                 OPENFIRE_SCOPE_VERSION_PATCH, (uint8_t)(scope_player != 0 && !resyncRoll) };
     scopeUartSend(SCOPE_UART_MSG_PRESENT, present, sizeof(present));
   }
 
@@ -163,7 +169,19 @@ volatile bool scope_logo_spin_on = false;
         }
         break;
       case SCOPE_UART_CMD_DISPLAY:
-        if (length >= 1) scope_display_on = (data[0] != 0);
+        if (length >= 1) {
+          scope_display_on = (data[0] != 0);
+          if (scope_display_on) g_scopeSleepRequest = false;
+        }
+        break;
+      case SCOPE_UART_CMD_SLEEP:
+        if (length == 0) g_scopeSleepRequest = true;
+        break;
+      case SCOPE_UART_CMD_WAKE:
+        if (length == 1 && data[0] == 0x55) {
+          scope_display_on = true;
+          g_scopeSleepRequest = false;
+        }
         break;
       default:   // unknown type: ignored / tipo sconosciuto: ignorato
         break;
@@ -192,8 +210,10 @@ volatile bool scope_logo_spin_on = false;
 
     for (;;) {
       const uint32_t every = (scope_player == 0) ? SCOPE_UART_PRESENT_WAIT_MS : SCOPE_UART_PRESENT_ALIVE_MS;
-      if (!presentSent || millis() - lastPresentMs >= every) {
-        scopeUartSendPresent();
+      if (!g_scopeSleepRequest && (g_scopeWakePresent || !presentSent || millis() - lastPresentMs >= every)) {
+        const bool resyncRoll = g_scopeWakePresent;
+        g_scopeWakePresent = false;
+        scopeUartSendPresent(resyncRoll);
         lastPresentMs = millis();
         presentSent = true;
       }
@@ -394,6 +414,55 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
   }
 #endif // USES_DISPLAY && USE_LOVYAN_GFX
 
+#if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
+static void scopeSleep() {
+  uart_wakeup_cfg_t wake = {};
+  wake.wakeup_mode = UART_WK_MODE_ACTIVE_THRESH;
+  wake.rx_edge_threshold = 3;
+  if (uart_wakeup_setup(UART_NUM_1, &wake) != ESP_OK || esp_sleep_enable_uart_wakeup(UART_NUM_1) != ESP_OK) {
+    g_scopeSleepRequest = false;
+    return;
+  }
+
+  // EN: Pairing and Wi-Fi power changes run in the same task. Stopping the link makes video release the panel and DMA.
+  // IT: Abbinamento e gestione del Wi-Fi girano nello stesso task. Fermare il collegamento fa rilasciare pannello e DMA al video.
+  const bool radioStopped = g_scopeSleepRequest && WirelessScope.radioSleep();
+  bool ready = radioStopped;
+  #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+    bool panelLocked = false;
+    if (radioStopped && display_init) {
+      const uint32_t started = millis();
+      while (g_scopeSleepRequest && millis() - started < 100) {
+        panelLocked = scopePanelTryLock();
+        if (panelLocked) break;
+        vTaskDelay(1);
+      }
+      ready = panelLocked && !scope_display_on;
+      if (panelLocked) scopePanelPowerApply();
+    }
+  #endif
+
+  // EN: UART edges wake the CPU. Either valid Wake or Display ON from the gun completes the wake-up.
+  // IT: I fronti UART risvegliano la CPU. Basta uno dei due comandi validi dalla pistola, Sveglia o Display ON.
+  while (ready && g_scopeSleepRequest) {
+    const esp_err_t result = esp_light_sleep_start();
+    if (result != ESP_OK && result != ESP_ERR_SLEEP_REJECT) break;
+    const uint32_t woke = millis();
+    while (g_scopeSleepRequest && millis() - woke < 40) vTaskDelay(1);
+  }
+  g_scopeSleepRequest = false;
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);   // UART1 is the only wake source / UART1 e' l'unica sorgente di risveglio
+  #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+    if (panelLocked) {
+      scopePanelPowerApply();
+      scopePanelUnlock();
+    }
+  #endif
+  if (radioStopped) WirelessScope.radioWake();
+  g_scopeWakePresent = true;
+}
+#endif // SCOPE_UART_TX_GPIO && SCOPE_UART_RX_GPIO
+
 // ===================================================================================
 // MAIN SETUP
 // ===================================================================================
@@ -448,12 +517,6 @@ void setup() {
   // ===================================================================================
   WirelessScope.begin();                     // Wi-Fi 6, 5 GHz, 20 MHz / Wi-Fi 6, 5 GHz, 20 MHz
 
-  // EN: The pairing starts at the first valid Player from the S3, also with the display off.
-  // IT: L'abbinamento parte al primo Giocatore valido dall'S3, anche a display spento.
-  while (scope_player == 0) vTaskDelay(pdMS_TO_TICKS(10));
-
-  WirelessScope.connection_scope(scope_player); // searches a free dongle and pairs (blocking) / cerca un dongle libero e si abbina (bloccante)
-
 }
 
 // ===================================================================================
@@ -462,9 +525,11 @@ void setup() {
 
 void loop()
 {
-  // EN: The scope left the dongle's network (link lost): same pairing again, with the same player.
-  // IT: Il mirino e' uscito dalla rete del dongle (collegamento perso): stesso abbinamento di nuovo, con lo stesso giocatore.
-  if (WirelessScope.link_state == SCOPE_LINK_STATE::SCOPE_LINK_SEARCH) WirelessScope.connection_scope(scope_player);
+  #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
+    if (g_scopeSleepRequest) scopeSleep();
+  #endif
+  if (scope_player != 0 && WirelessScope.link_state <= SCOPE_LINK_STATE::SCOPE_LINK_SEARCH)
+    WirelessScope.connection_scope(scope_player, g_scopeSleepRequest);
 
   // EN: Keepalive to the dongle once per second while paired. / IT: keepalive al dongle una volta al secondo mentre e' abbinato.
   WirelessScope.keepaliveService();

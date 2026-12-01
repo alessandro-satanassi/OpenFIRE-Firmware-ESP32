@@ -250,7 +250,7 @@ class WirelessScope_ {
   //     dongle still bound to this scope (name made from its MAC), then every free dongle in turn.
   // IT: Bloccante: torna quando e' abbinato. Legato: solo il suo dongle, fino al riavvio del mirino. Non legato: prima un
   //     dongle ancora legato a questo mirino (nome ricavato dal suo MAC), poi ogni dongle libero a turno.
-  bool connection_scope(uint8_t player_number);
+  bool connection_scope(uint8_t player_number, const volatile bool &sleepRequested);
 
   // EN: Video reception: a task of the library receives the UDP packets of the dongle and puts in the ring only the valid
   //     slices (marker, version, flags 0-2 at 0, player, slice 0-14, q 1-100, session 1-255). The presence packets do
@@ -281,6 +281,11 @@ class WirelessScope_ {
   // EN: Keepalive to the dongle once per second while paired: to be called by the loop of the main.
   // IT: Keepalive al dongle una volta al secondo mentre e' abbinato: da chiamare dal loop del main.
   void keepaliveService();
+
+  // EN: Power saving: the Wi-Fi off before the light sleep of the scope, and on again after it (the pair stays).
+  // IT: Risparmio energetico: Wi-Fi spento prima del light sleep del mirino, e riacceso dopo (la coppia resta).
+  bool radioSleep();
+  void radioWake();
   #endif // SCOPE
 
   private:
@@ -291,7 +296,7 @@ class WirelessScope_ {
   void pairReply(Scope_Pair_Msg msg, bool bound);   // OK (or OK_BOUND) 3 times to the sender / OK (o OK_BOUND) 3 volte al mittente
   #endif // SCOPE_DONGLE
   #ifdef SCOPE
-  bool tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch);   // connection, Confirm, OK, first keepalive / collegamento, Conferma, OK, primo keepalive
+  bool tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch, const volatile bool &sleepRequested);
   #endif // SCOPE
 };
 

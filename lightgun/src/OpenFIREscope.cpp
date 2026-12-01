@@ -49,6 +49,8 @@ constexpr uint8_t CmdHello   = 0x01;   // protocol version; not sent any more, t
 constexpr uint8_t CmdPlayer  = 0x02;   // player 1-4 / giocatore 1-4
 constexpr uint8_t CmdRoll    = 0x03;   // int8 degrees -90..+90, positive = clockwise as seen by the shooter / gradi int8 -90..+90, positivo = orario visto da chi spara
 constexpr uint8_t CmdDisplay = 0x04;   // 0 off, 1 on / 0 spento, 1 acceso
+constexpr uint8_t CmdSleep   = 0x05;
+constexpr uint8_t CmdWake    = 0x06;
 // EN/IT: SCOPE -> gun / SCOPE -> pistola
 constexpr uint8_t MsgPresent = 0x81;   // protocol version, firmware major, minor, patch, player known (0/1) / versione protocollo, firmware major, minor, patch, giocatore noto (0/1)
 constexpr uint8_t MsgInputs  = 0x83;   // reserved: buttons, wheel / riservato: tasti, rotellina
@@ -74,6 +76,7 @@ uint32_t lastRollMs = 0;
 bool     rollRepeat = false; // EN/IT: last roll still to be sent once more / ultimo roll ancora da rimandare una volta
 volatile uint32_t lastPresentMs = 0;   // EN/IT: last Present (UART task) / ultimo Presente (task UART)
 volatile bool     rollResync = false;  // EN/IT: SCOPE just switched on: next roll at once / SCOPE appena acceso: roll successivo subito
+volatile bool     standbyRequested = false;
 
 uint8_t Crc8Step(uint8_t crc, uint8_t value)
 {
@@ -89,11 +92,25 @@ void SendFrame(uint8_t type, const uint8_t *data, uint8_t length)
     frame[0] = Start;
     frame[1] = type;
     frame[2] = length;
-    memcpy(&frame[3], data, length);
+    if(length) memcpy(&frame[3], data, length);
     uint8_t crc = 0;
     for(uint8_t i = 1; i < 3 + length; ++i) crc = Crc8Step(crc, frame[i]);
     frame[3 + length] = crc;
     scope_uart.write(frame, 4 + length);
+}
+
+void WakeScope()
+{
+    // EN: Space both commands so a copy can still reach the C5 after its UART resumes.
+    // IT: Distanzia entrambi i comandi: una copia puo' arrivare dopo che la UART del C5 ha ripreso a ricevere.
+    const uint8_t edges = 0x55;
+    const uint8_t on = 1;
+    rollResync = true;
+    for(uint8_t i = 0; i < 2 * RepeatTimes; ++i) {
+        if(i) vTaskDelay(pdMS_TO_TICKS(5));
+        SendFrame(CmdWake, &edges, 1);
+        SendFrame(CmdDisplay, &on, 1);
+    }
 }
 
 // EN: Answer to Present: the player of the gun, as the Start/Select buttons. 5th byte of Present: 0 = SCOPE without
@@ -102,6 +119,8 @@ void SendFrame(uint8_t type, const uint8_t *data, uint8_t length)
 //     senza giocatore (appena acceso), parte da roll 0: il roll successivo parte subito.
 void OnPresent(const uint8_t *data, uint8_t length)
 {
+    // EN: A Player reply during entry could wake the C5 again. / IT: Una risposta Player durante l'ingresso potrebbe risvegliare il C5.
+    if(standbyRequested) return;
     // EN: Roll at once also at the first Present after the start of the gun, after the timeout, or after more than
     //     10 s of silence not yet noticed by SendRoll() (camera stopped): the scope may still show an old roll while
     //     the gun, still, would send nothing. The age of the previous Present is read before it is overwritten.
@@ -171,6 +190,8 @@ void OF_Scope::Begin()
     // IT: Solo apertura: da qui ogni Presente dello SCOPE ha la sua risposta in onReceive(), qui non si aspetta niente.
     scope_uart.onReceive(OnReceive);
     scope_uart.begin(Baud, SERIAL_8N1, rxPin, txPin);
+    // EN: The gun may have restarted while the paired SCOPE was asleep. / IT: La pistola puo' essersi riavviata mentre lo SCOPE dormiva.
+    if(scope_uart) WakeScope();
 }
 
 void OF_Scope::SendRoll(float angle)
@@ -231,6 +252,21 @@ void OF_Scope::SetDisplay(bool on)
     const uint8_t data = on ? 1 : 0;
     for(uint8_t i = 0; i < RepeatTimes; ++i)
         SendFrame(CmdDisplay, &data, 1);
+}
+
+void OF_Scope::SetStandby(bool sleep)
+{
+    if(sleep) {
+        if(!scope_present || !scope_uart) return;
+        standbyRequested = true;
+        SetDisplay(false);
+        for(uint8_t i = 0; i < RepeatTimes; ++i)
+            SendFrame(CmdSleep, nullptr, 0);
+        scope_uart.flush(true);   // EN/IT: send before the S3 sleeps / invia prima che l'S3 dorma
+    } else if(standbyRequested) {
+        standbyRequested = false;
+        WakeScope();
+    }
 }
 
 // EN: Reserved: inputs of the SCOPE (buttons, wheel), for future features. Runs in the UART task of the core.

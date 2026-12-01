@@ -31,12 +31,15 @@ public:
     static void SendRoll(float angle);
     // EN/IT: display of the SCOPE on or off / display dello SCOPE acceso o spento
     static void SetDisplay(bool on);
+    // EN/IT: Controls the SCOPE from the gun's standby path / comanda lo SCOPE dallo standby della pistola.
+    static void SetStandby(bool sleep);
     // EN/IT: inputs of the SCOPE, reserved for the future / ingressi dello SCOPE, riservato per il futuro
     static void OnInputs(const uint8_t *data, uint8_t length);
 #else
     static void Begin() {}
     static void SendRoll(float) {}
     static void SetDisplay(bool) {}
+    static void SetStandby(bool) {}
 #endif
 };
 

@@ -110,6 +110,7 @@ static volatile bool     g_linkUp = false;
 //     arriva prima di quel GOT_IP. Un GOT_IP in ritardo di un collegamento gia' perso non deve accendere il collegamento.
 static volatile bool     g_staAssoc = false;
 
+
 // EN: The scope leaves the dongle's network after the pairing (link lost): back to the search, the main
 //     repeats the same pairing. During the search and the pairing the disconnections are handled by connection_scope().
 // IT: Il mirino esce dalla rete del dongle dopo l'abbinamento (collegamento perso): torna alla ricerca, il main
@@ -1074,7 +1075,8 @@ static uint8_t scopeScan(const char *ssid, uint8_t ch, const uint8_t *bssid, uin
 //     (it tells the dongle that the OK was read). False at a refusal (event) or after 3 s without an answer.
 // IT: Un dongle: collegamento, Conferma ripetuta con lo stesso numero casuale fino all'OK, poi subito il primo keepalive
 //     (dice al dongle che l'OK e' stato letto). False a un rifiuto (evento) o dopo 3 s senza risposta.
-bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch) {
+bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t ch, const volatile bool &sleepRequested) {
+  if (sleepRequested) return false;
   // EN: Bound: never another dongle; with a candidate, only it. / IT: legato: mai un altro dongle; con un candidato, solo lui.
   if (g_bound && memcmp(bssid, g_boundBssid, 6) != 0) return false;
   if (!g_bound && g_cand && memcmp(bssid, g_candBssid, 6) != 0) return false;
@@ -1087,9 +1089,9 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
   g_linkUp = false;   // not connected here: only the address of this attempt turns it on / qui non collegato: lo accende solo l'indirizzo di questo tentativo
   WiFi.begin(ssid, NULL, ch, bssid);
   uint32_t t0 = millis();
-  while (!g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS))
+  while (!sleepRequested && !g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS))
     vTaskDelay(pdMS_TO_TICKS(5));
-  if (!g_linkUp) {
+  if (sleepRequested || !g_linkUp) {
     scopeDisconnect();
     return false;
   }
@@ -1111,7 +1113,7 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
   uint32_t lastTx = 0;
   disc0 = g_staDiscCount;
   t0 = millis();
-  while (!paired && g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS)) {
+  while (!sleepRequested && !paired && g_linkUp && g_staDiscCount == disc0 && (millis() - t0 < OPENFIRE_SCOPE_PAIR_TIMEOUT_MS)) {
     if (!sent || millis() - lastTx >= OPENFIRE_SCOPE_CONFIRM_REPEAT_MS) {
       udp_pair.beginPacket(IPAddress(OPENFIRE_SCOPE_DONGLE_IP), OPENFIRE_SCOPE_PAIR_PORT);
       udp_pair.write((const uint8_t *)&msg, sizeof(msg));
@@ -1183,7 +1185,7 @@ bool WirelessScope_::tryDongle(const char *ssid, const uint8_t *bssid, uint8_t c
   return false;
 }
 
-bool WirelessScope_::connection_scope(uint8_t player_number) {
+bool WirelessScope_::connection_scope(uint8_t player_number, const volatile bool &sleepRequested) {
   player = player_number;
   scopeDisconnect();   // from a lost link: no connection still in progress / da un collegamento perso: nessun collegamento ancora in corso
 
@@ -1196,21 +1198,24 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
   scopeBoundSsid(boundSsid, mac_local);
   uint8_t found[SCOPE_SCAN_MAX][6];
 
-  while (true) {
+  auto tryAvailable = [&](const char *ssid, const uint8_t *bssid, uint8_t ch) {
+    return tryDongle(ssid, bssid, ch, sleepRequested);
+  };
+  while (!sleepRequested) {
     link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
 
     if (g_bound) {
       // 1. EN: Bound: only its dongle, until the restart of the scope. First straight to name, BSSID and channel known.
       //    IT: Legato: solo il suo dongle, fino al riavvio del mirino. Prima dritto a nome, BSSID e canale noti.
-      if (tryDongle(boundSsid, g_boundBssid, g_boundCh)) return true;
+      if (tryAvailable(boundSsid, g_boundBssid, g_boundCh)) return true;
       // 2. EN: Then the same BSSID on the 4 channels, with its hidden name or with the name of a free dongle
       //        (the dongle restarted: free and visible, maybe on another channel).
       //    IT: Poi lo stesso BSSID sui 4 canali, con il suo nome nascosto o con il nome di un dongle libero
       //        (il dongle si e' riavviato: libero e visibile, magari su un altro canale).
-      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS; i++) {
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !sleepRequested; i++) {
         const uint8_t ch = g_scopeChannels[i];
-        if (scopeScan(boundSsid, ch, g_boundBssid, found, 1) && tryDongle(boundSsid, g_boundBssid, ch)) return true;
-        if (scopeScan(OPENFIRE_SCOPE_SSID, ch, g_boundBssid, found, 1) && tryDongle(OPENFIRE_SCOPE_SSID, g_boundBssid, ch)) return true;
+        if (scopeScan(boundSsid, ch, g_boundBssid, found, 1) && tryAvailable(boundSsid, g_boundBssid, ch)) return true;
+        if (!sleepRequested && scopeScan(OPENFIRE_SCOPE_SSID, ch, g_boundBssid, found, 1) && tryAvailable(OPENFIRE_SCOPE_SSID, g_boundBssid, ch)) return true;
       }
       continue;   // never another dongle / mai un altro dongle
     }
@@ -1220,16 +1225,17 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
       //         keepalive was lost and it is free again).
       //     IT: Candidato: prima il suo nome nascosto (nel frattempo si e' legato), poi la rete visibile (il suo primo
       //         keepalive si e' perso ed e' di nuovo libero).
-      if (tryDongle(boundSsid, g_candBssid, g_candCh)) return true;
+      if (tryAvailable(boundSsid, g_candBssid, g_candCh)) return true;
       bool refused = false;
-      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && g_cand && !g_bound; i++) {
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && g_cand && !g_bound && !sleepRequested; i++) {
         const uint8_t ch = g_scopeChannels[i];
-        if (scopeScan(boundSsid, ch, g_candBssid, found, 1) && tryDongle(boundSsid, g_candBssid, ch)) return true;
-        if (scopeScan(OPENFIRE_SCOPE_SSID, ch, g_candBssid, found, 1)) {
-          if (tryDongle(OPENFIRE_SCOPE_SSID, g_candBssid, ch)) return true;
+        if (scopeScan(boundSsid, ch, g_candBssid, found, 1) && tryAvailable(boundSsid, g_candBssid, ch)) return true;
+        if (!sleepRequested && scopeScan(OPENFIRE_SCOPE_SSID, ch, g_candBssid, found, 1)) {
+          if (tryAvailable(OPENFIRE_SCOPE_SSID, g_candBssid, ch)) return true;
           refused = true;   // visible, so not bound to this scope, and it did not take it / visibile, quindi non legato a questo mirino, e non lo ha preso
         }
       }
+      if (sleepRequested) return false;
       if (refused) g_candRefused++;
       if (!g_bound && (g_candRefused >= SCOPE_CAND_REFUSALS || (int32_t)(millis() - g_candOkMs) > SCOPE_CAND_KEEP_MS)) {
         g_cand = false;   // back to the general search / di nuovo la ricerca generale
@@ -1250,11 +1256,11 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
     //        while its own one stays reserved to it.
     //    IT: Piu' giri: una sola probe mirata per canale si puo' perdere, e allora il mirino prenderebbe un dongle
     //        libero mentre il suo resta riservato a lui.
-    for (uint8_t r = 0; r < SCOPE_BOUND_SEARCH_ROUNDS && !g_bound && !g_cand; r++) {
-      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand; i++) {
+    for (uint8_t r = 0; r < SCOPE_BOUND_SEARCH_ROUNDS && !g_bound && !g_cand && !sleepRequested; r++) {
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand && !sleepRequested; i++) {
         const uint8_t ch = g_scopeChannels[i];
         const uint8_t n = scopeScan(boundSsid, ch, NULL, found, SCOPE_SCAN_MAX);
-        for (uint8_t j = 0; j < n && !g_bound && !g_cand; j++) if (tryDongle(boundSsid, found[j], ch)) return true;
+        for (uint8_t j = 0; j < n && !g_bound && !g_cand && !sleepRequested; j++) if (tryAvailable(boundSsid, found[j], ch)) return true;
       }
     }
 
@@ -1264,12 +1270,13 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
     //        salta e si prova il successivo. Un dongle legato e' nascosto e non risponde a questa ricerca.
     //    EN: An OK during a try (candidate) stops it too: never two dongles for one scope.
     //    IT: Anche un OK durante un tentativo (candidato) la ferma: mai due dongle per un mirino.
-    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand; i++) {
+    for (uint8_t i = 0; i < OPENFIRE_SCOPE_N_CHANNELS && !g_bound && !g_cand && !sleepRequested; i++) {
       const uint8_t ch = g_scopeChannels[i];
       const uint8_t n = scopeScan(OPENFIRE_SCOPE_SSID, ch, NULL, found, SCOPE_SCAN_MAX);
-      for (uint8_t j = 0; j < n && !g_bound && !g_cand; j++) if (tryDongle(OPENFIRE_SCOPE_SSID, found[j], ch)) return true;
+      for (uint8_t j = 0; j < n && !g_bound && !g_cand && !sleepRequested; j++) if (tryAvailable(OPENFIRE_SCOPE_SSID, found[j], ch)) return true;
     }
   }
+  return false;
 }
 
 // ===================================================================================
@@ -1285,6 +1292,31 @@ bool WirelessScope_::connection_scope(uint8_t player_number) {
 //     e giocatore dell'abbinamento: il dongle ignora i keepalive di una coppia vecchia.
 //     Chiamata dal loop del main, che e' libero mentre e' abbinato: nessun task suo (il suo stack, circa 3 KB di
 //     memoria interna, mancava alle fasce di uscita del video).
+// EN: Power saving of the scope: the dongle is left at once (it keeps the pair in RAM and waits), the Wi-Fi is
+//     stopped. radioWake() starts it again with the same radio settings, and the search goes straight back to the
+//     dongle of the pair. The pair of the scope stays: the light sleep keeps the RAM.
+// IT: Risparmio energetico del mirino: si lascia subito il dongle (tiene la coppia in RAM e aspetta), il Wi-Fi si
+//     ferma. radioWake() lo riavvia con le stesse impostazioni radio, e la ricerca torna subito al dongle della
+//     coppia. La coppia del mirino resta: il light sleep conserva la RAM.
+bool WirelessScope_::radioSleep() {
+  WiFi.disconnect();   // the dongle sees the scope leave at once / il dongle vede subito uscire il mirino
+  const bool stopped = esp_wifi_stop() == ESP_OK;
+  if (stopped) {
+    g_staAssoc = false;
+    g_linkUp = false;
+  }
+  if (player != 0) link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
+  return stopped;
+}
+
+void WirelessScope_::radioWake() {
+  if (esp_wifi_start() != ESP_OK) {
+    WiFi.mode(WIFI_OFF);
+    WiFi.mode(WIFI_STA);
+  }
+  applyRadioSettings(WIFI_IF_STA);
+}
+
 void WirelessScope_::keepaliveService() {
   static int sock = -1;
   scopeRxInit();   // the task of the reception, if it could not be created at the start (nothing to do otherwise) / il task della ricezione, se all'avvio non si e' potuto creare (altrimenti niente da fare)

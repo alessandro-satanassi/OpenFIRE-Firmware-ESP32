@@ -32,6 +32,7 @@
 #include "OpenFIREserial.h"
 #include "OpenFIRElights.h"
 #include "OpenFIREweb.h"
+#include "OpenFIREscope.h"
 #include <esp_sleep.h>
 #include <esp_timer.h>
 #include <driver/gpio.h>
@@ -181,6 +182,7 @@ void SleepAndWake() {
     const bool inverted = (LightgunButtons::invertMask >> FW_Const::BtnIdx_Trigger) & 1U;
     const bool armed = gpio_wakeup_enable(trigger, inverted ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL) == ESP_OK &&
                        esp_sleep_enable_gpio_wakeup() == ESP_OK;
+    if(armed && !triggerDown()) OF_Scope::SetStandby(true);
     // EN/IT: BlinkMs on, then the rest of BlinkPeriodMs off / BlinkMs acceso, poi il resto di BlinkPeriodMs spento.
     while(armed && !triggerDown()) {
         #ifdef LED_ENABLE
@@ -195,6 +197,9 @@ void SleepAndWake() {
     gpio_wakeup_disable(trigger);
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+
+    // EN: Wake the SCOPE before the ESP-NOW reconnect, which can restart this gun. / IT: Sveglia lo SCOPE prima della riconnessione ESP-NOW, che puo' riavviare la pistola.
+    OF_Scope::SetStandby(false);
 
     // EN: If the dongle does not answer (PC off, dongle restarted) start again as at power-on.
     // IT: Se il dongle non risponde (PC spento, dongle riavviato) riparte come all'accensione.
