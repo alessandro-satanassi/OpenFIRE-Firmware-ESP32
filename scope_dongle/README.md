@@ -99,11 +99,11 @@ The fastest way, with nothing else to install on the computer.
 
 The Scope Dongle needs no buttons and no manual setup: it does everything by itself. When you plug it into the computer:
 
-1. **Channel selection:** the dongle listens briefly on the 5 GHz channels (`36, 40, 44, 48`) and picks the one with the least interference (and avoids channels already used by other OpenFIRE Scope Dongles).
+1. **Channel selection (~6 s):** the dongle listens briefly on the 5 GHz channels (`36, 40, 44, 48`) and picks the one with the least interference (avoiding channels already used by other OpenFIRE Scope Dongles). *With a display, it shows `Searching / best channel / Scanning WiFi` with an animated wave icon while scanning.*
 2. **Waiting (`FREE`):** it starts its wireless link and waits for a Scope *(with a display you see `CH xx` and `FREE`)*. While free, the **OpenFIRE Scope Daemon** automatically detects it and measures the USB port bandwidth.
 3. **Pairing (`P1`–`P4`):** when you switch on a lightgun equipped with a Scope, the Scope finds the first free Scope Dongle and pairs with it exclusively. The display switches to `P1` (or `P2`–`P4`) and the dongle hides its network so other scopes will not connect to it.
 4. **Live video:** the **OpenFIRE Scope Daemon** automatically starts streaming video to the paired player — either directly from a supported game (over local UDP/TCP) or, on Windows, by capturing the game screen around the lightgun's aim point.
-5. **Fast reconnection:** if you turn the Scope off (or walk out of range) while the Scope Dongle stays plugged in, the dongle keeps the pairing reserved and resumes video immediately as soon as the Scope comes back.
+5. **Fast reconnection:** if the Scope enters standby/light sleep with the lightgun, turns off, or walks out of range while the Scope Dongle stays plugged in, the dongle keeps the pairing reserved and resumes video immediately as soon as the Scope comes back.
 
 > [!TIP]
 > **Recommended order:** 1) plug in the Scope Dongle(s) and start the **OpenFIRE Scope Daemon** on your PC; 2) switch on your lightgun(s) with Scope. For multiplayer (up to 4 players), plug in one Scope Dongle per Scope.
@@ -220,11 +220,11 @@ Il metodo più veloce, senza nient'altro da installare sul computer.
 
 Lo Scope Dongle non richiede pulsanti né configurazioni: fa tutto da solo. Quando lo inserisci nel computer:
 
-1. **Scelta del canale:** il dongle ascolta brevemente i canali a 5 GHz (`36, 40, 44, 48`) e sceglie quello con meno interferenze (evitando i canali già occupati da altri Scope Dongle OpenFIRE).
+1. **Scelta del canale (~6 s):** il dongle ascolta brevemente i canali a 5 GHz (`36, 40, 44, 48`) e sceglie quello con meno interferenze (evitando i canali già occupati da altri Scope Dongle OpenFIRE). *Con il display vedi `Searching / best channel / Scanning WiFi` con un'animazione a onde durante la scansione.*
 2. **Attesa (`FREE`):** avvia il collegamento wireless e resta in attesa di uno Scope *(con display vedi `CH xx` e `FREE`)*. Mentre è libero, l'**OpenFIRE Scope Daemon** lo rileva automaticamente e misura la banda della porta USB.
 3. **Associazione (`P1`–`P4`):** quando accendi una lightgun dotata di Scope, questa trova il primo Scope Dongle libero e si abbina in modo esclusivo. Sul display compare `P1` (o `P2`–`P4`) e il dongle nasconde la propria rete così gli altri mirini non si collegano a lui.
 4. **Video dal vivo:** l'**OpenFIRE Scope Daemon** avvia automaticamente lo streaming video verso il giocatore abbinato — direttamente dal gioco (via UDP/TCP locale) oppure, su Windows, catturando lo schermo attorno al punto di mira della lightgun.
-5. **Riconnessione rapida:** se spegni lo Scope (o esci dalla portata radio) lasciando lo Scope Dongle inserito, questo mantiene l'abbinamento riservato e riprende subito il video appena lo Scope torna online.
+5. **Riconnessione rapida:** se lo Scope entra in standby/light sleep insieme alla lightgun, viene spento o esce dalla portata radio lasciando lo Scope Dongle inserito, questo mantiene l'abbinamento riservato e riprende subito il video appena lo Scope torna online.
 
 > [!TIP]
 > **Ordine di accensione consigliato:** 1) inserisci lo/gli Scope Dongle nel PC e avvia l'**OpenFIRE Scope Daemon**; 2) accendi la/le lightgun con Scope. In multiplayer (fino a 4 giocatori), inserisci uno Scope Dongle per ogni Scope.

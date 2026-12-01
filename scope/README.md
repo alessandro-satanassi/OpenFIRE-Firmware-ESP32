@@ -22,7 +22,7 @@
 
 The **Scope** is the electronic sniper sight mounted directly on top of your OpenFIRE lightgun. It shows a live zoomed-in view of what you are aiming at (like *Silent Scope* and similar arcade games) on a crisp **1.28-inch round colour display**, up to 60 frames per second, completely wirelessly over **Wi-Fi 6 at 5 GHz**.
 
-Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the display on/off state of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
+Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the display on/off and **battery standby (light sleep)** state of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
 
 > [!NOTE]
 > To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **OpenFIRE Scope Daemon** software running on the PC (one Scope Dongle per scope, up to 4 players).
@@ -59,7 +59,7 @@ To build the Scope you need only two components:
 
 #### 2. Connection to the Lightgun (ESP32-S3)
 
-The Scope communicates with the lightgun's ESP32-S3 over a simple serial link (UART, 3.3V logic) to receive the player number, the gun's roll angle, and display sleep/wake commands:
+The Scope communicates with the lightgun's ESP32-S3 over a simple serial link (UART, 3.3V logic) to receive the player number, the gun's roll angle, display on/off, and standby/wake commands:
 
 | Waveshare ESP32-C5-ZERO (Scope) | Lightgun (ESP32-S3) | Notes |
 | :---: | :---: | :--- |
@@ -117,6 +117,7 @@ The Scope needs no buttons and no manual Wi-Fi setup: it handles everything auto
    * When the game is paused, the scope freezes cleanly on the last image.
    * If no video is being sent by the PC, the screen shows the OpenFIRE logo with **`NO SIGNAL`** in red.
    * If you turn off the display on your lightgun, the Scope display goes to sleep too and wakes up right away when you turn it back on.
+   * **Automatic standby (power saving):** when your battery-powered lightgun enters standby, the Scope automatically shuts down its display and Wi-Fi radio and enters low-power light sleep. Pulling the lightgun's trigger wakes both devices up and reconnects straight to the same Scope Dongle.
 
 > [!TIP]
 > **Recommended startup order:** 1) plug the **Scope Dongle** into the PC and start the **OpenFIRE Scope Daemon**; 2) switch on your lightgun (and Scope). With multiple players (up to 4), use one Scope Dongle per Scope: each pair automatically locks onto its own 5 GHz channel.
@@ -156,7 +157,7 @@ For technical support and to join the discussion, see the [Community & Support s
 
 Lo **Scope** è il mirino elettronico da montare direttamente sopra la tua lightgun OpenFIRE. Mostra in tempo reale la vista ingrandita del punto che stai mirando (come in *Silent Scope* e giochi arcade simili) su un nitido **display rotondo a colori da 1,28 pollici**, fino a 60 fotogrammi al secondo, completamente senza fili via **Wi-Fi 6 a 5 GHz**.
 
-All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
+All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display e lo **standby a batteria (light sleep)** della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
 
 > [!NOTE]
 > Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **OpenFIRE Scope Daemon** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori).
@@ -193,7 +194,7 @@ Per autocostruire lo Scope ti servono solo due componenti:
 
 #### 2. Collegamento alla Lightgun (ESP32-S3)
 
-Lo Scope dialoga con l'ESP32-S3 della lightgun tramite una semplice seriale (UART, logica 3,3V) per ricevere numero giocatore, angolo di inclinazione (roll) e comandi di accensione/spegnimento del display:
+Lo Scope dialoga con l'ESP32-S3 della lightgun tramite una semplice seriale (UART, logica 3,3V) per ricevere numero giocatore, angolo di inclinazione (roll), accensione/spegnimento del display e comandi di standby/risveglio:
 
 | Waveshare ESP32-C5-ZERO (Scope) | Lightgun (ESP32-S3) | Note |
 | :---: | :---: | :--- |
@@ -251,6 +252,7 @@ Lo Scope non ha pulsanti né configurazioni Wi-Fi manuali: fa tutto da solo. Qua
    * Quando metti il gioco in pausa, il mirino tiene ferma l'ultima immagine in modo pulito.
    * Se il PC non sta inviando video, compare il logo OpenFIRE con la scritta **`NO SIGNAL`** in rosso.
    * Se spegni il display dalla lightgun, anche il display dello Scope va in standby e si riaccende subito quando lo riattivi.
+   * **Standby automatico (risparmio energetico):** quando la lightgun a batteria entra in standby, lo Scope spegne automaticamente display e radio Wi-Fi ed entra in light sleep a basso consumo. Premendo il grilletto della lightgun entrambi si risvegliano e lo Scope si ricollega subito allo stesso Scope Dongle.
 
 > [!TIP]
 > **Ordine di accensione consigliato:** 1) inserisci lo **Scope Dongle** nel PC e avvia l'**OpenFIRE Scope Daemon**; 2) accendi la lightgun (con lo Scope). Con più giocatori (fino a 4), usa uno Scope Dongle per ogni Scope: ogni coppia si aggancia automaticamente su un canale 5 GHz dedicato.
