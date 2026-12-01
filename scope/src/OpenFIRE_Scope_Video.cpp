@@ -454,7 +454,7 @@ static bool allocBuffers() {
   uint8_t n = 0;
   for (; n < SCOPE_VIDEO_FIXED_BANDS; n++) g_out[n] = g_outFixed[n];
   while (n < SCOPE_VIDEO_OUT_SLICES) {
-    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < (size_t)SCOPE_VIDEO_HEAP_MARGIN + BAND_BYTES) break;
+    if (heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL) < (size_t)SCOPE_VIDEO_HEAP_MARGIN + BAND_BYTES) break;
     g_out[n] = (uint16_t *)heap_caps_malloc(BAND_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (g_out[n] == NULL) break;
     n++;
@@ -708,11 +708,13 @@ static void videoTaskStart() {
 void scopeVideoBegin(LGFX *display) {
   g_tft = display;
   g_panelMutex = xSemaphoreCreateMutexStatic(&g_panelMutexMem);
-  videoTaskStart();
 }
 
 void scopeVideoService() {
-  if (!g_videoTaskOn && g_tft != NULL && (uint32_t)(millis() - g_videoTaskTryMs) >= 1000) videoTaskStart();
+  // EN: Leave the stack available to Wi-Fi while it starts and searches for the first dongle.
+  // IT: Lascia lo stack a disposizione del Wi-Fi durante l'avvio e la ricerca del primo dongle.
+  if (g_videoTaskOn || g_tft == NULL || WirelessScope.link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
+  if (g_videoTaskTryMs == 0 || (uint32_t)(millis() - g_videoTaskTryMs) >= 1000) videoTaskStart();
 }
 
 #endif // OPENFIRE_WIRELESS_ENABLE && ARDUINO_ARCH_ESP32 && SCOPE && USES_DISPLAY && USE_LOVYAN_GFX

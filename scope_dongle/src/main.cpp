@@ -87,6 +87,8 @@ void showScopeDongleState() {
       xSemaphoreTake(g_tftMutex, portMAX_DELAY);
       #endif // SCOPE_DONGLE_USB_DEBUG
       tft.fillRect(64, 20, 96, 60, BLACK);
+      tft.setTextSize(2);
+      tft.setTextColor(WHITE, BLACK);
       tft.setCursor(70, 28);
       tft.printf("CH %u", WirelessScope.channel);
       tft.setCursor(70, 52);
@@ -99,6 +101,74 @@ void showScopeDongleState() {
   #endif // USES_DISPLAY
 }
 
+// EN: Channel search animation in the right area of the display (same style as the lightgun dongle), stopped
+//     cooperatively so the SPI bus is never left locked. Lowest priority (1): never delays USB or Wi-Fi.
+// IT: Animazione di ricerca canale nella parte destra del display (stesso stile del dongle della lightgun), fermata
+//     in modo cooperativo cosi' il bus SPI non resta mai bloccato. Priorita' minima (1): non rallenta mai USB o Wi-Fi.
+#if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+static volatile bool g_scanAnimStop = false;
+static volatile bool g_scanAnimRunning = false;
+
+static void scanAnimTask(void *param) {
+  static const char *const frames[4] = { "   o   ", "  (o)  ", " ((o)) ", "(((o)))" };
+  const uint8_t baseX = 75;
+  const uint8_t baseY = 44;
+  uint8_t idx = 0;
+
+  if (!g_scanAnimStop) {
+    #ifdef SCOPE_DONGLE_USB_DEBUG
+    xSemaphoreTake(g_tftMutex, portMAX_DELAY);
+    #endif // SCOPE_DONGLE_USB_DEBUG
+    tft.fillRect(64, 20, 96, 52, BLACK);
+    tft.setTextSize(1);
+    tft.setTextColor(WHITE, BLACK);
+    tft.setCursor(baseX + 12, baseY - 20);
+    tft.print("Searching");
+    tft.setCursor(baseX + 3, baseY - 10);
+    tft.print("best channel");
+    tft.setCursor(baseX, baseY);
+    tft.print("Scanning WiFi");
+    #ifdef SCOPE_DONGLE_USB_DEBUG
+    xSemaphoreGive(g_tftMutex);
+    #endif // SCOPE_DONGLE_USB_DEBUG
+  }
+
+  while (!g_scanAnimStop) {
+    #ifdef SCOPE_DONGLE_USB_DEBUG
+    xSemaphoreTake(g_tftMutex, portMAX_DELAY);
+    #endif // SCOPE_DONGLE_USB_DEBUG
+    tft.setTextSize(1);
+    tft.setTextColor(RED, BLACK);
+    tft.setCursor(baseX + 18, baseY + 14);
+    tft.print(frames[idx]);
+    #ifdef SCOPE_DONGLE_USB_DEBUG
+    xSemaphoreGive(g_tftMutex);
+    #endif // SCOPE_DONGLE_USB_DEBUG
+    idx = (uint8_t)((idx + 1) & 3);
+    for (uint8_t s = 0; s < 6 && !g_scanAnimStop; s++) vTaskDelay(pdMS_TO_TICKS(25));
+  }
+
+  g_scanAnimRunning = false;
+  vTaskDelete(NULL);
+}
+
+static void startScanAnim() {
+  if (!display_init || g_scanAnimRunning) return;
+  g_scanAnimStop = false;
+  g_scanAnimRunning = true;
+  if (xTaskCreate(scanAnimTask, "scanAnim", 2048, NULL, 1, NULL) != pdPASS) g_scanAnimRunning = false;
+}
+
+static void stopScanAnim() {
+  if (!g_scanAnimRunning) return;
+  g_scanAnimStop = true;
+  while (g_scanAnimRunning) vTaskDelay(pdMS_TO_TICKS(5));
+}
+#else
+static inline void startScanAnim() {}
+static inline void stopScanAnim() {}
+#endif // USES_DISPLAY && USE_LOVYAN_GFX
+
 #if defined(SCOPE_DONGLE_USB_DEBUG) && defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
 // EN: USB diagnostics on the bottom line every 500 ms, also while setup() waits for the scope.
 // IT: Diagnostica USB sull'ultima riga ogni 500 ms, anche mentre setup() aspetta il mirino.
@@ -110,6 +180,7 @@ static void usbDebugTask(void *param) {
     xSemaphoreTake(g_tftMutex, portMAX_DELAY);
     tft.fillRect(0, 72, 160, 8, BLACK);
     tft.setTextSize(1);
+    tft.setTextColor(WHITE, BLACK);
     tft.setCursor(0, 72);
     tft.print(text);
     tft.setTextSize(2);
@@ -174,7 +245,9 @@ void setup() {
   // The dongle chooses the freest channel, starts its access point and waits for a scope.
   // /
   // Il dongle sceglie il canale piu' libero, avvia il suo access point e aspetta un mirino.
+  startScanAnim();
   WirelessScope.begin();                    // channel search, access point, video task / ricerca del canale, access point, task del video
+  stopScanAnim();
   showScopeDongleState();                   // channel, free / canale, libero
 
   // EN: Waits for a scope and pairs (blocking). It returns false at a RESCAN from the PC: the loop does it.
@@ -192,7 +265,9 @@ void loop()
   // EN: RESCAN;SKIP from the PC daemon, accepted only while free: new channel search without the channels of the other dongles.
   // IT: RESCAN;SKIP dal demone del PC, accettato solo da libero: nuova ricerca del canale senza i canali degli altri dongle.
   if (WirelessScope.rescan_request) {
+    startScanAnim();
     WirelessScope.rescanChannel();
+    stopScanAnim();
     showScopeDongleState();
   }
 

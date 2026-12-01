@@ -202,7 +202,6 @@ volatile bool scope_logo_spin_on = false;
   #define SCOPE_UART_PRESENT_ALIVE_MS  3000
 
   static void scopeUartTask(void *param) {
-    SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
     uint8_t state = 0, type = 0, length = 0, count = 0, crc = 0;
     uint8_t data[SCOPE_UART_MAX_DATA];
     uint32_t lastPresentMs = 0;
@@ -474,10 +473,18 @@ void setup() {
     setCpuFrequencyMhz(SCOPE_CPU_FREQ_MHZ);
   #endif // SCOPE_CPU_FREQ_MHZ
 
-  // EN: UART with the S3 first of all: the Hello of the S3 is answered also during the logo.
-  // IT: UART con l'S3 prima di tutto: il Ciao dell'S3 ha risposta anche durante il logo.
+  // ===================================================================================
+  // WIRELESS / WIRELESS
+  // ===================================================================================
+  // EN: Wi-Fi first, while HP SRAM is clean and unfragmented (before display and task stacks).
+  // IT: Prima il Wi-Fi, mentre la HP SRAM e' pulita e non frammentata (prima di display e stack dei task).
+  WirelessScope.begin();                     // Wi-Fi 6, 5 GHz, 20 MHz / Wi-Fi 6, 5 GHz, 20 MHz
+
+  // EN: UART with the S3: opened on setup()'s stack so scopeUartTask only needs a small stack, and answers during the logo.
+  // IT: UART con l'S3: aperta sullo stack di setup() cosi' scopeUartTask richiede poco stack, e risponde durante il logo.
   #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
-    xTaskCreate(scopeUartTask, "scopeUart", 4096, NULL, 2, NULL);
+    SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
+    xTaskCreate(scopeUartTask, "scopeUart", 1536, NULL, 2, NULL);
   #endif // SCOPE_UART_TX_GPIO && SCOPE_UART_RX_GPIO
 
   // 1. HARDWARE INITIALIZATION / INIZIALIZZAZIONE HARDWARE (Video Feedback)
@@ -500,7 +507,7 @@ void setup() {
         // EN: From here the display is drawn only by the video and by the task of the state screens, one at a time.
         // IT: Da qui il display lo disegnano solo il video e il task delle schermate di stato, uno alla volta.
         scopeVideoBegin(&tft);
-        xTaskCreate(scopeDisplayTask, "scopeDisplay", 4096, NULL, 1, NULL);
+        xTaskCreate(scopeDisplayTask, "scopeDisplay", 3072, NULL, 1, NULL);
       }
     #endif // USE_LOVYAN_GFX
   #endif // USES_DISPLAY
@@ -511,11 +518,6 @@ void setup() {
   #ifdef SCOPE_TEST_PLAYER
     scope_player = SCOPE_TEST_PLAYER;
   #endif // SCOPE_TEST_PLAYER
-
-  // ===================================================================================
-  // WIRELESS / WIRELESS
-  // ===================================================================================
-  WirelessScope.begin();                     // Wi-Fi 6, 5 GHz, 20 MHz / Wi-Fi 6, 5 GHz, 20 MHz
 
 }
 
@@ -535,7 +537,7 @@ void loop()
   WirelessScope.keepaliveService();
 
   #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
-    scopeVideoService();   // task of the video, if it could not start / task del video, se non e' potuto partire
+    scopeVideoService();
   #endif // USES_DISPLAY && USE_LOVYAN_GFX
 
   vTaskDelay(pdMS_TO_TICKS(1)); // Let's give the microcontroller some breathing room to avoid resets triggered by the Task Watchdog. / diamo un po' di respiro al micro per non incorrere in reset dal Task Watchdog

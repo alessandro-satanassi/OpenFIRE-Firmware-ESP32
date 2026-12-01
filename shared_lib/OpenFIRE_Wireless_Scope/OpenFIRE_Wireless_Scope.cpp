@@ -59,7 +59,8 @@ static void scopeVideoEnsure(); // starts the video task again if needed, below 
 #endif // SCOPE_DONGLE
 
 #ifdef SCOPE
-static void scopeRxInit();          // video reception, below / ricezione del video, piu' sotto
+static void scopeRxQueueInit();     // static video RX queue, below / coda statica RX video, piu' sotto
+static void scopeRxInit();          // video reception task, below / task ricezione video, piu' sotto
 
 // EN: Pair of the scope, in RAM only: BSSID and channel of its dongle, fixed until the restart of the scope.
 //     Bound only when the dongle answers OK on the hidden name made from the MAC of this scope: that name exists
@@ -179,7 +180,9 @@ void WirelessScope_::begin() {
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(scopeWiFiEvent, ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    scopeRxInit();
+    // EN: Only the static queue at boot; the RX task starts once paired so Wi-Fi keeps full heap during scan/pairing.
+    // IT: Solo la coda statica all'avvio; il task RX parte da abbinati cosi' il Wi-Fi ha tutto lo heap per scansione/abbinamento.
+    scopeRxQueueInit();
   #endif // SCOPE
 }
 
@@ -556,6 +559,23 @@ static void scopeDongleWiFiEvent(arduino_event_id_t event, arduino_event_info_t 
 }
 
 bool WirelessScope_::startAccessPoint(uint8_t ch) {
+  // EN: Register events and clear station/UDP state BEFORE starting the AP so a scope connecting immediately is never
+  //     missed and a RESCAN (AP -> STA -> AP) always reopens the pairing socket on the new AP netif.
+  // IT: Registra gli eventi e azzera stato stazione/UDP PRIMA di avviare l'AP cosi' un mirino che si collega subito
+  //     non viene mai perso e un RESCAN (AP -> STA -> AP) riapre sempre il socket di abbinamento sul nuovo netif AP.
+  if (!g_eventRegistered) {
+    WiFi.onEvent(scopeDongleWiFiEvent);
+    g_eventRegistered = true;
+  }
+  if (g_pairOpen) {
+    udp_pair.stop();
+    g_pairOpen = false;
+  }
+  g_staConnected = false;   // new access point: no station yet / access point nuovo: ancora nessuna stazione
+  g_staPresent = false;
+  g_peerActive = false;
+  g_candidate = false;
+
   WiFi.mode(WIFI_AP);
   applyRadioSettings(WIFI_IF_AP);
   WiFi.softAPConfig(IPAddress(OPENFIRE_SCOPE_DONGLE_IP), IPAddress(OPENFIRE_SCOPE_DONGLE_IP), IPAddress(OPENFIRE_SCOPE_NETMASK));
@@ -582,13 +602,7 @@ bool WirelessScope_::startAccessPoint(uint8_t ch) {
   apRestoreLater();   // the reconfiguration above restarts the access point too / anche la riconfigurazione qui sopra riavvia l'access point
 
   esp_wifi_get_mac(WIFI_IF_AP, mac_local);
-  if (!g_eventRegistered) {
-    WiFi.onEvent(scopeDongleWiFiEvent);
-    g_eventRegistered = true;
-  }
   channel = ch;
-  g_staConnected = false;   // new access point: no station yet / access point nuovo: ancora nessuna stazione
-  g_staPresent = false;
   link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;   // free / libero
   return true;
 }
@@ -1319,9 +1333,9 @@ void WirelessScope_::radioWake() {
 
 void WirelessScope_::keepaliveService() {
   static int sock = -1;
-  scopeRxInit();   // the task of the reception, if it could not be created at the start (nothing to do otherwise) / il task della ricezione, se all'avvio non si e' potuto creare (altrimenti niente da fare)
   static uint32_t lastMs = 0;
   if (link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
+  scopeRxInit();   // starts the reception task once paired (retries at most once per second) / avvia il task di ricezione da abbinati (riprova al massimo ogni secondo)
   if ((uint32_t)(millis() - lastMs) < OPENFIRE_SCOPE_KEEPALIVE_MS) return;
   lastMs = millis();
   if (sock < 0) {
@@ -1498,9 +1512,16 @@ static void scopeRxTask(void *param) {
   }
 }
 
-static void scopeRxInit() {
+static uint32_t g_rxTaskTryMs = 0;
+static void scopeRxQueueInit() {
   if (g_rxFull == NULL) g_rxFull = xQueueCreateStatic(OPENFIRE_SCOPE_RX_PACKETS, sizeof(uint8_t), g_rxFullStorage, &g_rxFullQueue);
-  if (!g_rxTaskOn) g_rxTaskOn = (xTaskCreate(scopeRxTask, "scopeRx", 3072, NULL, OPENFIRE_SCOPE_RX_TASK_PRIO, NULL) == pdPASS);
+}
+static void scopeRxInit() {
+  scopeRxQueueInit();
+  if (g_rxTaskOn) return;
+  if (g_rxTaskTryMs != 0 && (uint32_t)(millis() - g_rxTaskTryMs) < 1000) return;
+  g_rxTaskTryMs = millis();
+  g_rxTaskOn = (xTaskCreate(scopeRxTask, "scopeRx", 3072, NULL, OPENFIRE_SCOPE_RX_TASK_PRIO, NULL) == pdPASS);
 }
 
 int WirelessScope_::videoReceive(uint32_t wait_ms) {
