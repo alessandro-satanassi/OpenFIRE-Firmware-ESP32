@@ -163,7 +163,16 @@ void WirelessScope_::begin() {
     #else
       channel = OPENFIRE_WIFI_CHANNEL;
     #endif // OPENFIRE_AUTO_CHANNEL_WIFI
-    startAccessPoint(channel);
+    bool apOk = false;
+    for (uint8_t attempt = 0; attempt < 3 && !apOk; attempt++) {
+      if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
+      apOk = startAccessPoint(channel);
+    }
+    if (!apOk && channel != OPENFIRE_WIFI_CHANNEL) {
+      vTaskDelay(pdMS_TO_TICKS(200));
+      channel = OPENFIRE_WIFI_CHANNEL;
+      startAccessPoint(channel);
+    }
     scopeVideoInit();
   #endif // SCOPE_DONGLE
 
@@ -628,6 +637,18 @@ void WirelessScope_::pairReply(Scope_Pair_Msg msg, bool bound) {
 // EN: One step, not blocking. The pairing port stays open: the keepalives of the scope arrive there every second.
 // IT: Un passo, non bloccante. La porta dell'abbinamento resta aperta: i keepalive del mirino arrivano li' ogni secondo.
 void WirelessScope_::pairStep() {
+  // EN: Recovery if the access point failed to open at boot or after a RESCAN: retry on the chosen channel every 2 s.
+  // IT: Recupero se l'access point non si e' aperto all'avvio o dopo un RESCAN: riprova sul canale scelto ogni 2 s.
+  if (link_state == SCOPE_LINK_STATE::SCOPE_LINK_WAIT) {
+    static uint32_t lastApTryMs = 0;
+    if ((uint32_t)(millis() - lastApTryMs) >= 2000) {
+      lastApTryMs = millis();
+      if (channel == 0) channel = OPENFIRE_WIFI_CHANNEL;
+      startAccessPoint(channel);
+    }
+    return;
+  }
+
   if (!g_pairOpen) g_pairOpen = udp_pair.begin(OPENFIRE_SCOPE_PAIR_PORT);
   scopeVideoEnsure();   // task of the video, if at the start there was no memory for it / task del video, se all'avvio non c'era memoria per lui
 
@@ -1331,11 +1352,17 @@ void WirelessScope_::radioWake() {
   applyRadioSettings(WIFI_IF_STA);
 }
 
+bool WirelessScope_::pairedBound() {
+  return g_bound && link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
+}
+
 void WirelessScope_::keepaliveService() {
   static int sock = -1;
   static uint32_t lastMs = 0;
   if (link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
-  scopeRxInit();   // starts the reception task once paired (retries at most once per second) / avvia il task di ricezione da abbinati (riprova al massimo ogni secondo)
+  // EN: Start the RX task only once definitively bound, keeping full heap for the hidden-SSID reconnect.
+  // IT: Avvia il task RX solo da legati definitivamente, lasciando tutto lo heap per la riconnessione alla rete nascosta.
+  if (g_bound) scopeRxInit();
   if ((uint32_t)(millis() - lastMs) < OPENFIRE_SCOPE_KEEPALIVE_MS) return;
   lastMs = millis();
   if (sock < 0) {

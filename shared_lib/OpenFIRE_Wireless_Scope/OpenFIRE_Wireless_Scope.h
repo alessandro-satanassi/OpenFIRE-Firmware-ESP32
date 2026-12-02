@@ -282,6 +282,10 @@ class WirelessScope_ {
   // IT: Keepalive al dongle una volta al secondo mentre e' abbinato: da chiamare dal loop del main.
   void keepaliveService();
 
+  // EN: True once paired with the definitive (bound) dongle, not during the temporary candidate step.
+  // IT: Vero una volta abbinato al dongle definitivo (legato), non durante il breve passo da candidato.
+  bool pairedBound();
+
   // EN: Power saving: the Wi-Fi off before the light sleep of the scope, and on again after it (the pair stays).
   // IT: Risparmio energetico: Wi-Fi spento prima del light sleep del mirino, e riacceso dopo (la coppia resta).
   bool radioSleep();

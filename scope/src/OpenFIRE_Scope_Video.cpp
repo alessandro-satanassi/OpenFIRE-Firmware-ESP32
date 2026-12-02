@@ -711,9 +711,9 @@ void scopeVideoBegin(LGFX *display) {
 }
 
 void scopeVideoService() {
-  // EN: Leave the stack available to Wi-Fi while it starts and searches for the first dongle.
-  // IT: Lascia lo stack a disposizione del Wi-Fi durante l'avvio e la ricerca del primo dongle.
-  if (g_videoTaskOn || g_tft == NULL || WirelessScope.link_state < SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
+  // EN: Leave the stack available to Wi-Fi while it starts, searches, and completes the initial bind reconnect.
+  // IT: Lascia lo stack a disposizione del Wi-Fi durante l'avvio, la ricerca e la riconnessione iniziale di legame.
+  if (g_videoTaskOn || g_tft == NULL || !WirelessScope.pairedBound()) return;
   if (g_videoTaskTryMs == 0 || (uint32_t)(millis() - g_videoTaskTryMs) >= 1000) videoTaskStart();
 }
 

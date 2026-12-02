@@ -430,8 +430,11 @@ static void scopeSleep() {
   #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
     bool panelLocked = false;
     if (radioStopped && display_init) {
-      const uint32_t started = millis();
-      while (g_scopeSleepRequest && millis() - started < 100) {
+      // EN: Video may wait up to SCOPE_VIDEO_SHOW_MS (150 ms) on an incomplete frame before releasing the panel.
+      //     Wait until the panel is released, unless the gun wakes the scope or turns the display back on first.
+      // IT: Il video puo' attendere fino a SCOPE_VIDEO_SHOW_MS (150 ms) su un frame incompleto prima di rilasciare il pannello.
+      //     Attende il rilascio del pannello, a meno che la pistola non svegli il mirino o riaccenda prima il display.
+      while (g_scopeSleepRequest && !scope_display_on) {
         panelLocked = scopePanelTryLock();
         if (panelLocked) break;
         vTaskDelay(1);
