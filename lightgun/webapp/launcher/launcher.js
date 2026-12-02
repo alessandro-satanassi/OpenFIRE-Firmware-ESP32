@@ -71,7 +71,7 @@
             showAll: 'See the published versions',
             open: 'Open this version',
             latest: 'latest',
-            type_stable: 'stable', type_beta: 'beta',
+            type_stable: 'stable', type_beta: 'beta', type_prerelease: 'pre-release',
             hub: 'OpenFIRE ESP32: project home page',
             footer: 'OpenFIRE ESP32 - free software, GNU General Public License.'
         },
@@ -101,7 +101,7 @@
             showAll: 'Vedi le versioni pubblicate',
             open: 'Apri questa versione',
             latest: 'ultima',
-            type_stable: 'stabile', type_beta: 'beta',
+            type_stable: 'stabile', type_beta: 'beta', type_prerelease: 'pre-release',
             hub: 'OpenFIRE ESP32: pagina iniziale del progetto',
             footer: 'OpenFIRE ESP32 - software libero, licenza GNU General Public License.'
         }

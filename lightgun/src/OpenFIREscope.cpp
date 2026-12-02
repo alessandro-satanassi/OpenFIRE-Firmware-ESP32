@@ -14,6 +14,10 @@
  *  4. The reception does not poll: onReceive() is called by the UART task of the core when bytes arrive, so the
  *     loops of the gun never wait. A frame goes out with a single write(), whole: the answer from the UART task
  *     never mixes with a roll from the loop.
+ *  5. SetStandby(), from the standby of the gun: before the S3 sleeps, Display 0 and Sleep 3 times each, and the
+ *     Presents are not answered (an answer would wake the C5 again). At the wake-up of the gun, and in Begin() (the
+ *     gun may have restarted while the SCOPE slept), WakeScope(): Wake and Display ON 6 times, 5 ms apart. The first
+ *     edges only wake the C5 and are lost, a later copy is read.
  * IT: Come funziona: chiede lo SCOPE, risponde la pistola (lo SCOPE si puo' accendere in qualsiasi momento).
  *  1. Begin(), dopo il collegamento USB o dongle: se i due pin sono impostati apre la UART, mai piu' chiusa.
  *     Prima di Begin() la UART e' chiusa: cio' che manda lo SCOPE si perde e lo SCOPE riprova da solo.
@@ -26,6 +30,10 @@
  *  4. La ricezione non interroga: onReceive() la chiama il task UART del core quando arrivano byte, quindi i loop
  *     della pistola non aspettano mai. Una trama esce con una sola write(), intera: la risposta dal task UART non si
  *     mescola mai con un roll dal loop.
+ *  5. SetStandby(), dallo standby della pistola: prima che l'S3 dorma, Display 0 e Sleep 3 volte ciascuno, e ai
+ *     Presente non si risponde (una risposta risveglierebbe il C5). Al risveglio della pistola, e in Begin() (la
+ *     pistola puo' essersi riavviata mentre lo SCOPE dormiva), WakeScope(): Sveglia e Display ON 6 volte, a 5 ms
+ *     di distanza. I primi fronti risvegliano solo il C5 e si perdono, una copia successiva viene letta.
  */
 #include "OpenFIREscope.h"
 #ifdef ARDUINO_ARCH_ESP32
@@ -49,8 +57,10 @@ constexpr uint8_t CmdHello   = 0x01;   // protocol version; not sent any more, t
 constexpr uint8_t CmdPlayer  = 0x02;   // player 1-4 / giocatore 1-4
 constexpr uint8_t CmdRoll    = 0x03;   // int8 degrees -90..+90, positive = clockwise as seen by the shooter / gradi int8 -90..+90, positivo = orario visto da chi spara
 constexpr uint8_t CmdDisplay = 0x04;   // 0 off, 1 on / 0 spento, 1 acceso
-constexpr uint8_t CmdSleep   = 0x05;
-constexpr uint8_t CmdWake    = 0x06;
+constexpr uint8_t CmdSleep   = 0x05;   // no data: display off and light sleep of the SCOPE / senza dati: display spento e light sleep dello SCOPE
+constexpr uint8_t CmdWake    = 0x06;   // WakeCode: wakes the SCOPE or cancels the entry / WakeCode: risveglia lo SCOPE o annulla l'ingresso
+// EN/IT: only data of Wake: fixed value checked by the SCOPE, many edges for the UART wake-up / unico dato di Sveglia: valore fisso controllato dallo SCOPE, tanti fronti per il risveglio UART
+constexpr uint8_t WakeCode   = 0x55;
 // EN/IT: SCOPE -> gun / SCOPE -> pistola
 constexpr uint8_t MsgPresent = 0x81;   // protocol version, firmware major, minor, patch, player known (0/1) / versione protocollo, firmware major, minor, patch, giocatore noto (0/1)
 constexpr uint8_t MsgInputs  = 0x83;   // reserved: buttons, wheel / riservato: tasti, rotellina
@@ -76,7 +86,8 @@ uint32_t lastRollMs = 0;
 bool     rollRepeat = false; // EN/IT: last roll still to be sent once more / ultimo roll ancora da rimandare una volta
 volatile uint32_t lastPresentMs = 0;   // EN/IT: last Present (UART task) / ultimo Presente (task UART)
 volatile bool     rollResync = false;  // EN/IT: SCOPE just switched on: next roll at once / SCOPE appena acceso: roll successivo subito
-volatile bool     standbyRequested = false;
+// EN/IT: Sleep sent to the SCOPE, Wake not yet / Sleep mandato allo SCOPE, Sveglia non ancora
+volatile bool     scopeSleepSent = false;
 
 uint8_t Crc8Step(uint8_t crc, uint8_t value)
 {
@@ -103,12 +114,11 @@ void WakeScope()
 {
     // EN: Space both commands so a copy can still reach the C5 after its UART resumes.
     // IT: Distanzia entrambi i comandi: una copia puo' arrivare dopo che la UART del C5 ha ripreso a ricevere.
-    const uint8_t edges = 0x55;
     const uint8_t on = 1;
     rollResync = true;
     for(uint8_t i = 0; i < 2 * RepeatTimes; ++i) {
         if(i) vTaskDelay(pdMS_TO_TICKS(5));
-        SendFrame(CmdWake, &edges, 1);
+        SendFrame(CmdWake, &WakeCode, 1);
         SendFrame(CmdDisplay, &on, 1);
     }
 }
@@ -120,7 +130,7 @@ void WakeScope()
 void OnPresent(const uint8_t *data, uint8_t length)
 {
     // EN: A Player reply during entry could wake the C5 again. / IT: Una risposta Player durante l'ingresso potrebbe risvegliare il C5.
-    if(standbyRequested) return;
+    if(scopeSleepSent) return;
     // EN: Roll at once also at the first Present after the start of the gun, after the timeout, or after more than
     //     10 s of silence not yet noticed by SendRoll() (camera stopped): the scope may still show an old roll while
     //     the gun, still, would send nothing. The age of the previous Present is read before it is overwritten.
@@ -258,13 +268,13 @@ void OF_Scope::SetStandby(bool sleep)
 {
     if(sleep) {
         if(!scope_present || !scope_uart) return;
-        standbyRequested = true;
+        scopeSleepSent = true;
         SetDisplay(false);
         for(uint8_t i = 0; i < RepeatTimes; ++i)
             SendFrame(CmdSleep, nullptr, 0);
         scope_uart.flush(true);   // EN/IT: send before the S3 sleeps / invia prima che l'S3 dorma
-    } else if(standbyRequested) {
-        standbyRequested = false;
+    } else if(scopeSleepSent) {
+        scopeSleepSent = false;
         WakeScope();
     }
 }

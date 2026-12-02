@@ -246,10 +246,12 @@ class WirelessScope_ {
   #endif // SCOPE_DONGLE
 
   #ifdef SCOPE
-  // EN: Blocking: returns when paired. Bound: only its dongle, until the restart of the scope. Not bound: first a
-  //     dongle still bound to this scope (name made from its MAC), then every free dongle in turn.
-  // IT: Bloccante: torna quando e' abbinato. Legato: solo il suo dongle, fino al riavvio del mirino. Non legato: prima un
-  //     dongle ancora legato a questo mirino (nome ricavato dal suo MAC), poi ogni dongle libero a turno.
+  // EN: Blocking: returns true when paired, false at once when sleepRequested is set (light sleep of the scope).
+  //     Bound: only its dongle, until the restart of the scope. Not bound: first a dongle still bound to this scope
+  //     (name made from its MAC), then every free dongle in turn.
+  // IT: Bloccante: torna true quando e' abbinato, false subito quando sleepRequested si alza (light sleep del mirino).
+  //     Legato: solo il suo dongle, fino al riavvio del mirino. Non legato: prima un dongle ancora legato a questo
+  //     mirino (nome ricavato dal suo MAC), poi ogni dongle libero a turno.
   bool connection_scope(uint8_t player_number, const volatile bool &sleepRequested);
 
   // EN: Video reception: a task of the library receives the UDP packets of the dongle and puts in the ring only the valid

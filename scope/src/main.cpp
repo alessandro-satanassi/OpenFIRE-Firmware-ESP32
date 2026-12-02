@@ -96,6 +96,9 @@ volatile bool scope_logo_spin_on = false;
 //     with the scope switched on later). The S3 answers every Present with the Player, from its USB or dongle
 //     connection on, and sends the Roll only when it changes. No answer to the Roll. A Hello of the S3 (older
 //     firmware) is still answered with Present.
+//     Standby of the gun: Sleep (no data) turns the display off and puts the scope in light sleep, with the Wi-Fi off
+//     (the pair stays in RAM); only the UART wakes it. Wake (data SCOPE_UART_WAKE_CODE) or Display ON wakes it up, or
+//     cancels the entry; then a Present with the 5th byte at 0, so that the gun sends the roll again at once.
 // IT: 115200 baud 8N1, stessa trama nei due sensi: 0xA5, tipo, lunghezza, dati, CRC-8
 //     (polinomio 0x9B, valore iniziale 0, senza riflessione, senza XOR finale, su tipo, lunghezza e dati, senza lo 0xA5).
 //     Tipi da 0x01 a 0x7F dall'S3 al mirino, da 0x81 a 0xFF dal mirino all'S3. I tipi sconosciuti si ignorano.
@@ -103,6 +106,9 @@ volatile bool scope_logo_spin_on = false;
 //     con il mirino acceso dopo). L'S3 risponde a ogni Presente con il Giocatore, dal suo collegamento USB o dongle in
 //     poi, e manda il Roll solo quando cambia. Nessuna risposta al Roll. A un Ciao dell'S3 (firmware precedente) si
 //     risponde ancora con Presente.
+//     Standby della pistola: Sleep (senza dati) spegne il display e mette il mirino in light sleep, con il Wi-Fi spento
+//     (la coppia resta in RAM); lo risveglia solo la UART. Sveglia (dato SCOPE_UART_WAKE_CODE) o Display ON lo
+//     risvegliano, o annullano l'ingresso; poi un Presente con il 5o byte a 0, cosi' la pistola rimanda subito il roll.
 #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
   #include "esp_sleep.h"
   #include "driver/uart.h"
@@ -118,12 +124,15 @@ volatile bool scope_logo_spin_on = false;
   #define SCOPE_UART_CMD_PLAYER    0x02   // player (1-4) / giocatore (1-4)
   #define SCOPE_UART_CMD_ROLL      0x03   // int8 degrees -90..+90 (see scope_roll) / gradi int8 -90..+90 (vedi scope_roll)
   #define SCOPE_UART_CMD_DISPLAY   0x04   // 0 off, 1 on / 0 spento, 1 acceso
-  #define SCOPE_UART_CMD_SLEEP     0x05   // enter light sleep / entra in light sleep
-  #define SCOPE_UART_CMD_WAKE      0x06   // resume or cancel entry / riprendi o annulla l'ingresso
+  #define SCOPE_UART_CMD_SLEEP     0x05   // no data: display off and light sleep / senza dati: display spento e light sleep
+  #define SCOPE_UART_CMD_WAKE      0x06   // SCOPE_UART_WAKE_CODE: resume or cancel the entry / SCOPE_UART_WAKE_CODE: riprendi o annulla l'ingresso
+  #define SCOPE_UART_WAKE_CODE     0x55   // only data of Wake: fixed value, many edges for the UART wake-up / unico dato di Sveglia: valore fisso, tanti fronti per il risveglio UART
   // scope -> S3 / mirino -> S3
   #define SCOPE_UART_MSG_PRESENT   0x81   // protocol version, firmware major, minor, patch, player known (0/1) / versione protocollo, firmware major, minor, patch, giocatore noto (0/1)
   #define SCOPE_UART_MSG_INPUTS    0x83   // reserved: buttons and wheel / riservato: tasti e rotellina
 
+  // EN: Scope just woken (or entry cancelled): Present at once, with the 5th byte at 0 (roll again).
+  // IT: Mirino appena risvegliato (o ingresso annullato): Presente subito, con il 5o byte a 0 (di nuovo il roll).
   static volatile bool g_scopeWakePresent = false;
 
   static uint8_t scopeUartCrc8Step(uint8_t crc, uint8_t value) {
@@ -175,10 +184,15 @@ volatile bool scope_logo_spin_on = false;
         }
         break;
       case SCOPE_UART_CMD_SLEEP:
-        if (length == 0) g_scopeSleepRequest = true;
+        // EN: Sleep counts also as display off: the scope sleeps even if the Display 0 sent just before it was lost.
+        // IT: Sleep vale anche come display spento: il mirino dorme anche se il Display 0 mandato subito prima si e' perso.
+        if (length == 0) {
+          scope_display_on = false;
+          g_scopeSleepRequest = true;
+        }
         break;
       case SCOPE_UART_CMD_WAKE:
-        if (length == 1 && data[0] == 0x55) {
+        if (length == 1 && data[0] == SCOPE_UART_WAKE_CODE) {
           scope_display_on = true;
           g_scopeSleepRequest = false;
         }
@@ -414,6 +428,12 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
 #endif // USES_DISPLAY && USE_LOVYAN_GFX
 
 #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
+// EN: Longest wait for the video to release the panel before the light sleep (usually at most 150 ms): after it the
+//     entry is cancelled and the scope stays awake with the display off, until the Wake of the gun.
+// IT: Attesa massima perche' il video rilasci il pannello prima del light sleep (di solito al massimo 150 ms): dopo,
+//     l'ingresso si annulla e il mirino resta sveglio con il display spento, fino alla Sveglia della pistola.
+#define SCOPE_SLEEP_PANEL_WAIT_MS 1000
+
 static void scopeSleep() {
   uart_wakeup_cfg_t wake = {};
   wake.wakeup_mode = UART_WK_MODE_ACTIVE_THRESH;
@@ -431,10 +451,13 @@ static void scopeSleep() {
     bool panelLocked = false;
     if (radioStopped && display_init) {
       // EN: Video may wait up to SCOPE_VIDEO_SHOW_MS (150 ms) on an incomplete frame before releasing the panel.
-      //     Wait until the panel is released, unless the gun wakes the scope or turns the display back on first.
+      //     Wait until the panel is released, unless the gun wakes the scope or turns the display back on first,
+      //     at most SCOPE_SLEEP_PANEL_WAIT_MS.
       // IT: Il video puo' attendere fino a SCOPE_VIDEO_SHOW_MS (150 ms) su un frame incompleto prima di rilasciare il pannello.
-      //     Attende il rilascio del pannello, a meno che la pistola non svegli il mirino o riaccenda prima il display.
-      while (g_scopeSleepRequest && !scope_display_on) {
+      //     Attende il rilascio del pannello, a meno che la pistola non svegli il mirino o riaccenda prima il display,
+      //     al massimo SCOPE_SLEEP_PANEL_WAIT_MS.
+      const uint32_t waitStart = millis();
+      while (g_scopeSleepRequest && !scope_display_on && (uint32_t)(millis() - waitStart) < SCOPE_SLEEP_PANEL_WAIT_MS) {
         panelLocked = scopePanelTryLock();
         if (panelLocked) break;
         vTaskDelay(1);

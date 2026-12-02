@@ -15,17 +15,19 @@
 #define OPENFIRE_SCOPE_VERSION_H
 
 // Current version / Versione attuale
-#define OPENFIRE_SCOPE_VERSION 7.1
-/////// #define OPENFIRE_CODENAME "Dawn Sigma rc2"
-// #define GIT_HASH
-#define OPENFIRE_SCOPE_VERSION_MAJOR 7
-#define OPENFIRE_SCOPE_VERSION_MINOR 1
-#define OPENFIRE_SCOPE_VERSION_PATCH 2
-#define OPENFIRE_SCOPE_VERSION_TYPE "stable"  // Per indicare pre-release (alpha, beta, RC(Release Candidate), stable)
+// EN: taken from the lightgun header, because the whole system is built and released together:
+//     change the version only in lightgun/src/OpenFIREversion.h.
+// IT: presa dall'header della lightgun, perche' tutto il sistema si compila e si rilascia insieme:
+//     la versione si cambia solo in lightgun/src/OpenFIREversion.h.
+#include "../../lightgun/src/OpenFIREversion.h"
 
-// Current version string / Stringa di versione attuale
-#define OPENFIRE_SCOPE_VERSION_STRING (String(OPENFIRE_SCOPE_VERSION_MAJOR) + "." + String(OPENFIRE_SCOPE_VERSION_MINOR) + "." + String(OPENFIRE_SCOPE_VERSION_PATCH)+ "-" + OPENFIRE_SCOPE_VERSION_TYPE)
-// #define OPENFIRE_VERSION_STRING TU_STRING(OPENFIRE_VERSION_MAJOR) "." TU_STRING(OPENFIRE_VERSION_MINOR) "." TU_STRING(OPENFIRE_VERSION_PATCH)
+#define OPENFIRE_SCOPE_VERSION OPENFIRE_VERSION
+#define OPENFIRE_SCOPE_VERSION_MAJOR OPENFIRE_VERSION_MAJOR
+#define OPENFIRE_SCOPE_VERSION_MINOR OPENFIRE_VERSION_MINOR
+#define OPENFIRE_SCOPE_VERSION_PATCH OPENFIRE_VERSION_PATCH
+
+// Current version string / Stringa di versione attuale: 7.0.0 oppure 7.0.0-beta1
+#define OPENFIRE_SCOPE_VERSION_STRING OPENFIRE_VERSION_STRING
 
 // Combined version number of the current version / Numero combinato della versione attuale
 #define OPENFIRE_SCOPE_VERSION_NUMBER (OPENFIRE_SCOPE_VERSION_MAJOR * 10000 + OPENFIRE_SCOPE_VERSION_MINOR * 100 + OPENFIRE_SCOPE_VERSION_PATCH)

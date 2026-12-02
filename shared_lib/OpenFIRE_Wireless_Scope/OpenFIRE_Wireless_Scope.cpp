@@ -1314,19 +1314,13 @@ bool WirelessScope_::connection_scope(uint8_t player_number, const volatile bool
   return false;
 }
 
+bool WirelessScope_::pairedBound() {
+  return g_bound && link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
+}
+
 // ===================================================================================
-// SCOPE: KEEPALIVE / MIRINO: KEEPALIVE
+// SCOPE: POWER SAVING / MIRINO: RISPARMIO ENERGETICO
 // ===================================================================================
-// EN: One keepalive per second to the dongle while paired, also without video and with the display off: it keeps the
-//     station alive for the driver of the access point (10 s of silence and the dongle frees the place). Same nonce
-//     and player of the pairing: the dongle ignores the keepalives of an old pair.
-//     Called by the loop of the main, which is free while paired: no task of its own (its stack, about 3 KB of
-//     internal memory, was missing to the output bands of the video).
-// IT: Un keepalive al secondo al dongle mentre e' abbinato, anche senza video e con il display spento: tiene viva la
-//     stazione per il driver dell'access point (10 s di silenzio e il dongle libera il posto). Stesso numero casuale
-//     e giocatore dell'abbinamento: il dongle ignora i keepalive di una coppia vecchia.
-//     Chiamata dal loop del main, che e' libero mentre e' abbinato: nessun task suo (il suo stack, circa 3 KB di
-//     memoria interna, mancava alle fasce di uscita del video).
 // EN: Power saving of the scope: the dongle is left at once (it keeps the pair in RAM and waits), the Wi-Fi is
 //     stopped. radioWake() starts it again with the same radio settings, and the search goes straight back to the
 //     dongle of the pair. The pair of the scope stays: the light sleep keeps the RAM.
@@ -1352,10 +1346,19 @@ void WirelessScope_::radioWake() {
   applyRadioSettings(WIFI_IF_STA);
 }
 
-bool WirelessScope_::pairedBound() {
-  return g_bound && link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
-}
-
+// ===================================================================================
+// SCOPE: KEEPALIVE / MIRINO: KEEPALIVE
+// ===================================================================================
+// EN: One keepalive per second to the dongle while paired, also without video and with the display off: it keeps the
+//     station alive for the driver of the access point (10 s of silence and the dongle frees the place). Same nonce
+//     and player of the pairing: the dongle ignores the keepalives of an old pair.
+//     Called by the loop of the main, which is free while paired: no task of its own (its stack, about 3 KB of
+//     internal memory, was missing to the output bands of the video).
+// IT: Un keepalive al secondo al dongle mentre e' abbinato, anche senza video e con il display spento: tiene viva la
+//     stazione per il driver dell'access point (10 s di silenzio e il dongle libera il posto). Stesso numero casuale
+//     e giocatore dell'abbinamento: il dongle ignora i keepalive di una coppia vecchia.
+//     Chiamata dal loop del main, che e' libero mentre e' abbinato: nessun task suo (il suo stack, circa 3 KB di
+//     memoria interna, mancava alle fasce di uscita del video).
 void WirelessScope_::keepaliveService() {
   static int sock = -1;
   static uint32_t lastMs = 0;

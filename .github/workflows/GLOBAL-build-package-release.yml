@@ -128,10 +128,38 @@ jobs:
             fi
           fi
 
+      - name: Verify release is not already published
+        if: ${{ github.event.inputs.release == 'yes' }}
+        env:
+          TAG_NAME: ${{ steps.read.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # EN: a release already published is never touched again: action-gh-release would keep it
+          #     public while its files are replaced one by one. A draft left by a failed run is completed.
+          # IT: una release gia' pubblicata non si tocca piu': action-gh-release la lascerebbe pubblica
+          #     mentre i file vengono sostituiti uno a uno. Un draft lasciato da un tentativo fallito si completa.
+          if OUT=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1); then
+            if [ "$OUT" != "true" ]; then
+              echo "$OUT"
+              echo "ERRORE FATALE: la release ${TAG_NAME} e' gia' pubblicata. Cancellala o aggiorna lightgun/src/OpenFIREversion.h prima di pubblicare di nuovo."
+              exit 1
+            fi
+            echo "La release ${TAG_NAME} esiste come draft: verra' completata."
+          elif printf '%s' "$OUT" | grep -qx "release not found"; then
+            echo "Nessuna release ${TAG_NAME}: verra' creata."
+          else
+            echo "$OUT"
+            echo "ERRORE FATALE: impossibile verificare la release ${TAG_NAME}."
+            exit 1
+          fi
+
   # ==========================================
   # 1. BUILD FIRMWARE (PARALLELO)
   # ==========================================
   build_lightgun:
+    # EN: only after "version": if the tag already exists on another commit, nothing is built.
+    # IT: solo dopo "version": se il tag esiste gia' su un altro commit, non si compila niente.
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     name: Build LIGHTGUN - ${{ matrix.boards }}
@@ -179,7 +207,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+          key: ${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}  # one cache per chip family / una cache per famiglia di chip
       - if: (matrix.chip == 'esp32s3')
         run: |
           cd lightgun
@@ -232,6 +260,9 @@ jobs:
           if-no-files-found: error
 
   build_dongle:
+    # EN: only after "version": if the tag already exists on another commit, nothing is built.
+    # IT: solo dopo "version": se il tag esiste gia' su un altro commit, non si compila niente.
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     name: Build DONGLE
@@ -291,7 +322,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+          key: ${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}  # one cache per chip family / una cache per famiglia di chip
       - if: (matrix.chip == 'esp32s3')
         run: |
           cd dongle
@@ -308,6 +339,9 @@ jobs:
           if-no-files-found: error
 
   build_pedal:
+    # EN: only after "version": if the tag already exists on another commit, nothing is built.
+    # IT: solo dopo "version": se il tag esiste gia' su un altro commit, non si compila niente.
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     name: Build PEDAL
@@ -355,7 +389,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+          key: ${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}  # one cache per chip family / una cache per famiglia di chip
       - if: (matrix.chip == 'esp32s3')
         run: |
           cd pedal
@@ -372,6 +406,9 @@ jobs:
           if-no-files-found: error
 
   build_scope:
+    # EN: only after "version": if the tag already exists on another commit, nothing is built.
+    # IT: solo dopo "version": se il tag esiste gia' su un altro commit, non si compila niente.
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     name: Build SCOPE
@@ -395,7 +432,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+          key: ${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}  # one cache per chip family / una cache per famiglia di chip
       - if: (matrix.chip == 'esp32c5')
         run: |
           cd scope
@@ -413,6 +450,9 @@ jobs:
           if-no-files-found: error
 
   build_scope_dongle:
+    # EN: only after "version": if the tag already exists on another commit, nothing is built.
+    # IT: solo dopo "version": se il tag esiste gia' su un altro commit, non si compila niente.
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     name: Build SCOPE DONGLE
@@ -436,7 +476,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.platformio
-          key: ${{ runner.os }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}
+          key: ${{ runner.os }}-${{ matrix.chip }}-${{ hashFiles('**/platformio.ini', 'shared_platformio.ini') }}  # one cache per chip family / una cache per famiglia di chip
       - if: (matrix.chip == 'esp32c5')
         run: |
           cd scope_dongle
@@ -1002,7 +1042,7 @@ jobs:
   # 4. SYNC WEBAPP TO GITHUB PAGES REPOSITORY
   # ==========================================
   sync_webapp:
-    needs: [version, package_lightgun, package_dongle, package_pedal]
+    needs: [version, package_lightgun, package_dongle, package_pedal, package_scope, package_scope_dongle]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -1012,6 +1052,7 @@ jobs:
     if: ${{ github.event.inputs.update_webapp == 'true' && github.event.inputs.release == 'yes' && github.event.inputs.sistemi_operativi == 'yes' }}
     env:
       TAG_NAME: ${{ needs.version.outputs.tag }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
       - name: Verify Execution Branch
         run: |
@@ -1059,6 +1100,14 @@ jobs:
           tag = os.environ['TAG_NAME']
           if tag != 'v' + version_id:
               raise RuntimeError('Release tag ' + tag + ' does not match the app version ' + version_id)
+
+          # EN: a version without suffix published with force_prerelease is a prerelease on GitHub
+          #     and in the Web Flasher: the WebApp badge says so too, instead of "stable".
+          # IT: una versione senza suffisso pubblicata con force_prerelease e' prerelease su GitHub
+          #     e nel Web Flasher: anche il badge della WebApp lo dice, invece di "stable".
+          if os.environ.get('PRERELEASE') == 'true' and version['type'] == 'stable':
+              version['type'] = 'prerelease'
+              version['prerelease'] = True
           required = ('site/index.html', 'site/style.css', 'site/app.js',
                       'launcher/index.html', 'launcher/launcher.js', 'launcher/.nojekyll')
           for name in required:
@@ -1180,6 +1229,26 @@ jobs:
           pattern: OpenFIRE-* # Exclude the internal WebApp publication artifact.
           path: ./release_assets
 
+      - name: Verify release is still not published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # EN: checked again right before touching the release: it may have been published by hand
+          #     while the firmware was building, and action-gh-release would keep it public.
+          # IT: ricontrollato subito prima di toccare la release: potrebbe essere stata pubblicata a mano
+          #     durante la compilazione, e action-gh-release la lascerebbe pubblica.
+          if OUT=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1); then
+            if [ "$OUT" != "true" ]; then
+              echo "$OUT"
+              echo "ERRORE FATALE: la release ${TAG_NAME} e' stata pubblicata durante il workflow: non la tocco."
+              exit 1
+            fi
+          elif ! printf '%s' "$OUT" | grep -qx "release not found"; then
+            echo "$OUT"
+            echo "ERRORE FATALE: impossibile verificare la release ${TAG_NAME}."
+            exit 1
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -1187,16 +1256,30 @@ jobs:
           target_commitish: ${{ github.sha }} # New tags must identify the commit actually built.
           name: ${{ needs.version.outputs.release_name }}
           body: ${{ env.RELEASE_BODY }} # <--- Usa il corpo generato dal template globale
-          draft: ${{ github.event.inputs.draft }}
+          # EN: always created as draft: it is published by the last step, only after every file is uploaded.
+          # IT: creata sempre come draft: la pubblica l'ultimo passo, solo dopo che tutti i file sono caricati.
+          draft: true
           prerelease: ${{ needs.version.outputs.prerelease }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload ALL assets to Release
         run: |
+          # EN: any failed upload stops the job, and the release stays a draft nobody sees.
+          # IT: un upload fallito ferma il job, e la release resta un draft che nessuno vede.
+          set -euo pipefail
           find ./release_assets -type f -print0 | while IFS= read -r -d '' file; do
             echo "Uploading $file"
             gh release upload "$TAG_NAME" "$file" --clobber --repo "$GITHUB_REPOSITORY"
           done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the release (only if draft = false)
+        if: ${{ github.event.inputs.draft == 'false' }}
+        run: |
+          # EN: all files are there: now the release (and its tag, on the built commit) becomes public.
+          # IT: tutti i file ci sono: ora la release (e il suo tag, sul commit compilato) diventa pubblica.
+          gh release edit "$TAG_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
