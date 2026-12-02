@@ -108,6 +108,26 @@ jobs:
                 + (', pre-release' if prerelease else ', final') + ', titled "' + name + '"')
           PY
 
+      - name: Verify tag does not point to a different commit
+        if: ${{ github.event.inputs.release == 'yes' || github.event.inputs.update_webflasher == 'true' || github.event.inputs.update_webapp == 'true' }}
+        env:
+          TAG_NAME: ${{ steps.read.outputs.tag }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          # Se il tag esiste gia' su origin e punta a un commit diverso da quello in compilazione,
+          # blocca subito il workflow per evitare di sovrascrivere release/WebFlasher/WebApp di una versione precedente.
+          TAG_REFS=$(git ls-remote --tags origin "refs/tags/${TAG_NAME}" "refs/tags/${TAG_NAME}^{}")
+          if [ -n "$TAG_REFS" ]; then
+            TAG_SHA=$(printf '%s\n' "$TAG_REFS" | awk -v t="refs/tags/${TAG_NAME}^{}" '$2 == t { sha=$1 } END { print sha }')
+            if [ -z "$TAG_SHA" ]; then
+              TAG_SHA=$(printf '%s\n' "$TAG_REFS" | awk -v t="refs/tags/${TAG_NAME}" '$2 == t { sha=$1 } END { print sha }')
+            fi
+            if [ -n "$TAG_SHA" ] && [ "$TAG_SHA" != "$BUILD_SHA" ]; then
+              echo "ERRORE FATALE: Il tag ${TAG_NAME} esiste gia' sul commit ${TAG_SHA}, diverso dal commit compilato ${BUILD_SHA}. Aggiorna lightgun/src/OpenFIREversion.h prima di pubblicare."
+              exit 1
+            fi
+          fi
+
   # ==========================================
   # 1. BUILD FIRMWARE (PARALLELO)
   # ==========================================
@@ -362,7 +382,7 @@ jobs:
             boards: 'WAVESHARE_ESP32_C5_ZERO_N4'
             chip: 'esp32c5'
             flash_size: '4MB'
-            flash_mode: 'qio'
+            flash_mode: 'keep'
             flash_freq: '80m'
     steps:
       - uses: actions/checkout@v6
@@ -403,7 +423,7 @@ jobs:
             boards: 'WAVESHARE_ESP32_C5_ZERO_N4'
             chip: 'esp32c5'
             flash_size: '4MB'
-            flash_mode: 'qio'
+            flash_mode: 'keep'
             flash_freq: '80m'
     steps:
       - uses: actions/checkout@v6
@@ -637,7 +657,7 @@ jobs:
     strategy:
       matrix:
         boards:
-          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'qio', flash_freq: '80m' }
+          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'keep', flash_freq: '80m' }
         os_config:
           - { name: windows-64bit, runner: windows-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-windows-amd64.zip', esptool_tipo_file: zip, esptool_path_in_zip: 'esptool-windows-amd64/', esptool_filename_in_zip: 'esptool.exe', script_name: 'flash_firmware.bat' }
           - { name: linux-amd-64bit, runner: ubuntu-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-linux-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-linux-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
@@ -693,7 +713,7 @@ jobs:
     strategy:
       matrix:
         boards:
-          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'qio', flash_freq: '80m' }
+          - { name: 'WAVESHARE_ESP32_C5_ZERO_N4', chip: 'esp32c5', flash_mode: 'keep', flash_freq: '80m' }
         os_config:
           - { name: windows-64bit, runner: windows-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-windows-amd64.zip', esptool_tipo_file: zip, esptool_path_in_zip: 'esptool-windows-amd64/', esptool_filename_in_zip: 'esptool.exe', script_name: 'flash_firmware.bat' }
           - { name: linux-amd-64bit, runner: ubuntu-latest, esptool_url: 'https://github.com/espressif/esptool/releases/download/v5.1.0/esptool-v5.1.0-linux-amd64.tar.gz', esptool_tipo_file: tar.gz, esptool_path_in_zip: 'esptool-linux-amd64/', esptool_filename_in_zip: 'esptool', script_name: 'flash_firmware.sh' }
