@@ -71,6 +71,44 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
   #define SCOPE_DONGLE_LOGO_TIME_MS 3000
 #endif // USES_DISPLAY
 
+// EN: LilyGO T-Dongle-C5: the DotStar APA102 of the board is wired to the SCLK (GPIO 6) and the MOSI (GPIO 2) of the
+//     display (not to GPIO 4/5 as in the V1.1 schematic: checked on the board), so it reads every drawing of the
+//     display as colours (white, then greens). It has no CS: once paired (the display no longer changes) an "off"
+//     goes on the same SPI with the CS of the display high (the display ignores it), at 4 MHz (APA102 at most 30 MHz,
+//     display at 80 MHz): 32 bytes, about 70 us. During the search and while free it stays coloured (accepted).
+//     Without the display nothing reaches the LED and it stays off.
+// IT: LilyGO T-Dongle-C5: il DotStar APA102 della scheda e' collegato allo SCLK (GPIO 6) e al MOSI (GPIO 2) del
+//     display (non ai GPIO 4/5 come nello schema V1.1: verificato sulla scheda), quindi legge ogni disegno del
+//     display come colori (bianco, poi verdi). Non ha CS: una volta abbinato (il display non cambia piu') si manda uno
+//     "spento" sullo stesso SPI con il CS del display alto (il display lo ignora), a 4 MHz (APA102 al massimo 30 MHz,
+//     display a 80 MHz): 32 byte, circa 70 us. Durante la ricerca e da libero resta colorato (accettato).
+//     Senza display al LED non arriva niente e resta spento.
+#if defined(ARDUINO_LILYGO_T_DONGLE_C5) && defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+  #define DOTSTAR_OFF_SPI_HZ 4000000
+  static void dotstarOff() {
+    if (!display_init) return;
+    // EN: start frame, LED off (brightness 0, black), reset + end frame; twice: an SK9822 (APA102 clone) shows it only
+    //     at the next start frame.
+    // IT: frame iniziale, LED spento (luminosita' 0, nero), reset + frame finale; due volte: un SK9822 (clone
+    //     dell'APA102) lo mostra solo al frame iniziale successivo.
+    static const uint8_t off[32] = { 0x00, 0x00, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    tft.waitDMA();
+    lgfx::IBus *bus = tft.getPanel()->getBus();
+    const uint32_t clock = bus->getClock();
+    bus->setClock(DOTSTAR_OFF_SPI_HZ);
+    bus->beginTransaction();
+    bus->writeBytes(off, sizeof(off), true, false);
+    bus->wait();
+    bus->endTransaction();
+    bus->setClock(clock);   // EN: the display at its speed again / IT: il display di nuovo alla sua velocita'
+  }
+#else
+  static inline void dotstarOff() {}
+#endif // ARDUINO_LILYGO_T_DONGLE_C5 && USES_DISPLAY && USE_LOVYAN_GFX
+
 // EN: Channel and state of the dongle on the display, to the right of the small logo: "FREE" or the paired player.
 // IT: Canale e stato del dongle sul display, a destra del logo piccolo: "FREE" oppure il giocatore abbinato.
 #if defined(SCOPE_DONGLE_USB_DEBUG) && defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
@@ -94,6 +132,8 @@ void showScopeDongleState() {
       tft.setCursor(70, 52);
       if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) tft.printf("P%u", WirelessScope.player);
       else tft.print("FREE");
+      // EN: paired: the display no longer changes, the LED is turned off once here. / IT: abbinato: il display non cambia piu', il LED si spegne qui una volta.
+      if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) dotstarOff();
       #ifdef SCOPE_DONGLE_USB_DEBUG
       xSemaphoreGive(g_tftMutex);
       #endif // SCOPE_DONGLE_USB_DEBUG
@@ -184,6 +224,7 @@ static void usbDebugTask(void *param) {
     tft.setCursor(0, 72);
     tft.print(text);
     tft.setTextSize(2);
+    if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) dotstarOff();   // debug only / solo debug
     xSemaphoreGive(g_tftMutex);
     vTaskDelay(pdMS_TO_TICKS(500));
   }
