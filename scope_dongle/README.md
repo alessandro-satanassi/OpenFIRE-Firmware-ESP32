@@ -28,6 +28,8 @@ Each Scope Dongle pairs exclusively with one Scope and picks the cleanest 5 GHz 
 
 The Scope Dongle is based on the tiny **Waveshare ESP32-C5-ZERO** board (4 MB Flash, Wi-Fi 6 5 GHz). It connects to the PC with a standard USB-C data cable, which carries both power and video data (no drivers needed on Windows 10/11, Linux or macOS).
 
+It also runs on the **LilyGO T-Dongle-C5** (16 MB Flash, built-in 0.96" ST7735 display, USB-A plug): no wiring and no soldering, just flash it and plug it straight into the PC (see [LilyGO T-Dongle-C5](#lilygo-t-dongle-c5-integrated-display) below).
+
 * **Without display (no soldering):** just flash the firmware onto the Waveshare ESP32-C5-ZERO and plug it into the PC — it works out of the box.
 * **With optional display:** you can wire a small **0.96-inch ST7735 IPS colour display** to see the 5 GHz channel and the paired player (`FREE` or `P1`–`P4`) at a glance.
 
@@ -35,8 +37,9 @@ The Scope Dongle is based on the tiny **Waveshare ESP32-C5-ZERO** board (4 MB Fl
 
 | Component | Description | Image |
 | :--- | :--- | :---: |
-| **Waveshare ESP32-C5-ZERO** | **Required.** Compact ESP32-C5 board (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
-| **0.96" IPS LCD — ST7735 (Optional)** | 160×80 colour TFT display to show the 5 GHz radio channel and paired player. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="ST7735 0.96 inch Display"> |
+| **Waveshare ESP32-C5-ZERO** | **Required** (unless you use the LilyGO T-Dongle-C5). Compact ESP32-C5 board (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare-esp32-c5-zero.png" width="110" alt="Waveshare ESP32-C5-ZERO"> |
+| **0.96" IPS LCD — ST7735 (Optional)** | 160×80 colour TFT display to show the 5 GHz radio channel and paired player (Waveshare only). | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="ST7735 0.96 inch Display"> |
+| **LilyGO T-Dongle-C5 (Alternative)** | Ready-made USB-A dongle: ESP32-C5 with 16 MB Flash and a built-in 0.96" ST7735 display, in a clear case. | <img src="docs/img/LILYGO-T-Dongle-C5.png" width="150" alt="LilyGO T-Dongle-C5"> |
 
 > [!NOTE]
 > **The display is optional but recommended:** it shows the OpenFIRE logo at boot, the selected 5 GHz channel (`CH 36`), and whether the dongle is `FREE` or paired (`P1`–`P4`).
@@ -58,6 +61,16 @@ The Scope Dongle is based on the tiny **Waveshare ESP32-C5-ZERO** board (4 MB Fl
 | **CS** | **GPIO 4** | Chip Select |
 | **BLK** | **GPIO 5** | Backlight |
 
+### LilyGO T-Dongle-C5 (integrated display)
+
+<p align="center">
+  <img src="docs/board_scheme/SCOPE_DONGLE-LILYGO-T-Dongle-C5.svg" width="90%" alt="LilyGO T-Dongle-C5 Scope Dongle">
+</p>
+
+* **No wiring:** the 0.96" ST7735 display is already connected on the board (SCLK GPIO 6, MOSI GPIO 2, CS GPIO 10, DC GPIO 3, RST GPIO 1, BLK GPIO 0). Plug the dongle straight into a USB-A port of the PC.
+* **RGB LED:** the board's small LED shares the display lines, so it changes colour while the dongle is searching for a channel and while it is `FREE`. This is normal: the firmware turns it off as soon as a Scope pairs (`P1`–`P4`).
+* **Flashing:** the board only has a **BOOT** button (no RST): see *Troubleshooting* below.
+
 > [!TIP]
 > **Choosing the best USB port on your PC (important for video quality):** the ESP32-C5 uses a built-in USB Serial/JTAG interface whose throughput can vary significantly depending on the PC's USB host controller. If the OpenFIRE Scope Daemon reports a low USB bandwidth (around 140–180 KB/s), try plugging the Scope Dongle into a **different rear USB 3.0 port** (ports connected directly to the CPU controller rather than chipset/front-panel ports, or a good USB hub) — this often doubles or triples the bandwidth (350–400+ KB/s) with a noticeable boost in image sharpness and frame rate.
 
@@ -65,7 +78,7 @@ The Scope Dongle is based on the tiny **Waveshare ESP32-C5-ZERO** board (4 MB Fl
 
 ## Firmware Installation and Flashing
 
-The Scope Dongle is programmed through its **USB-C** port.
+The Scope Dongle is programmed through its USB port (**USB-C** on the Waveshare ESP32-C5-ZERO, **USB-A** on the LilyGO T-Dongle-C5).
 
 #### WEB FLASHER (Recommended for all users)
 The recommended way to install or update the firmware. Nothing to install: it runs in your browser.
@@ -82,14 +95,14 @@ If your browser does not support the Web Flasher, or you prefer the command line
 The fastest way, with nothing else to install on the computer.
 
 1. Go to the **[Releases](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases)** page.
-2. Download the "Simplified Procedure" ZIP for the Scope Dongle and your operating system (e.g. `OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip`).
+2. Download the "Simplified Procedure" ZIP for the Scope Dongle and your operating system (e.g. `OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip` or `OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-windows-64bit.zip`).
 3. Extract the whole ZIP into a folder on your computer.
 4. Plug the Scope Dongle into the computer.
 5. Run the `flash_firmware` script (`.bat` on Windows, `.sh` on Linux and macOS) and follow the instructions on screen.
 
 ### Troubleshooting
 * **OpenFIRE Scope Daemon is running (Port Busy):** before flashing or updating any ESP32 board over USB, click **"Suspend (release the ports)"** in the Scope Daemon's tray menu so it closes all serial ports. Click **"Resume"** once flashing is finished.
-* **The installation does not start (`Connecting...`):** hold the small **BOOT** button on the Waveshare ESP32-C5-ZERO, press and release **RST** (or plug in the USB cable while holding **BOOT**), and release **BOOT** once flashing starts.
+* **The installation does not start (`Connecting...`):** hold the small **BOOT** button on the Waveshare ESP32-C5-ZERO, press and release **RST** (or plug in the USB cable while holding **BOOT**), and release **BOOT** once flashing starts. On the **LilyGO T-Dongle-C5**, unplug it, hold **BOOT** while plugging it back into the USB port, and release **BOOT** once flashing starts.
 * **Antivirus false positive (Windows):** the script uses Espressif's original `esptool.exe`, which some antivirus programs may flag. Download the package from the official Releases page and verify its origin before allowing it; do not disable your antivirus globally.
 * **Manual installation:** the single `.bin` file is also on the Releases page, for esptool or graphical tools (address `0x0`).
 
@@ -149,6 +162,8 @@ Ogni Scope Dongle si abbina in modo esclusivo a un singolo Scope e sceglie da so
 
 Lo Scope Dongle si basa sulla piccolissima scheda **Waveshare ESP32-C5-ZERO** (4 MB Flash, Wi-Fi 6 5 GHz). Si collega al PC con un normale cavo USB-C dati, che porta sia l'alimentazione sia il flusso video (nessun driver richiesto su Windows 10/11, Linux o macOS).
 
+Funziona anche sulla **LilyGO T-Dongle-C5** (16 MB Flash, display ST7735 da 0,96" integrato, spina USB-A): nessun cablaggio e nessuna saldatura, basta installare il firmware e inserirla direttamente nel PC (vedi [LilyGO T-Dongle-C5](#lilygo-t-dongle-c5-display-integrato) più sotto).
+
 * **Senza display (nessuna saldatura):** basta installare il firmware sulla Waveshare ESP32-C5-ZERO e collegarla al PC — funziona subito così com'è.
 * **Con display opzionale:** puoi collegare un piccolo **display LCD IPS a colori da 0,96 pollici ST7735** per vedere a colpo d'occhio il canale 5 GHz e il giocatore abbinato (`FREE` oppure `P1`–`P4`).
 
@@ -156,8 +171,9 @@ Lo Scope Dongle si basa sulla piccolissima scheda **Waveshare ESP32-C5-ZERO** (4
 
 | Componente | Descrizione | Immagine |
 | :--- | :--- | :---: |
-| **Waveshare ESP32-C5-ZERO** | **Obbligatoria.** Scheda ESP32-C5 compatta (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare_esp32_c5_zero.jpg" width="150" alt="Waveshare ESP32-C5-ZERO"> |
-| **Display LCD IPS 0,96" — ST7735 (Opzionale)** | Display TFT a colori 160×80 per visualizzare il canale 5 GHz e il giocatore abbinato. | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="Display ST7735 0,96 pollici"> |
+| **Waveshare ESP32-C5-ZERO** | **Obbligatoria** (se non usi la LilyGO T-Dongle-C5). Scheda ESP32-C5 compatta (4 MB Flash, RISC-V 240 MHz, Wi-Fi 6 5 GHz). | <img src="docs/img/waveshare-esp32-c5-zero.png" width="110" alt="Waveshare ESP32-C5-ZERO"> |
+| **Display LCD IPS 0,96" — ST7735 (Opzionale)** | Display TFT a colori 160×80 per visualizzare il canale 5 GHz e il giocatore abbinato (solo Waveshare). | <img src="docs/img/IPS_0_96_pollici_TFT_display_LCD_ST7735_80x160.png" width="150" alt="Display ST7735 0,96 pollici"> |
+| **LilyGO T-Dongle-C5 (Alternativa)** | Dongle USB-A già pronto: ESP32-C5 con 16 MB Flash e display ST7735 da 0,96" integrato, in un case trasparente. | <img src="docs/img/LILYGO-T-Dongle-C5.png" width="150" alt="LilyGO T-Dongle-C5"> |
 
 > [!NOTE]
 > **Il display è facoltativo ma consigliato:** mostra il logo OpenFIRE all'avvio, il canale 5 GHz scelto (`CH 36`) e se il dongle è libero (`FREE`) o abbinato (`P1`–`P4`).
@@ -179,6 +195,16 @@ Lo Scope Dongle si basa sulla piccolissima scheda **Waveshare ESP32-C5-ZERO** (4
 | **CS** | **GPIO 4** | Chip Select |
 | **BLK** | **GPIO 5** | Retroilluminazione (Backlight) |
 
+### LilyGO T-Dongle-C5 (display integrato)
+
+<p align="center">
+  <img src="docs/board_scheme/SCOPE_DONGLE-LILYGO-T-Dongle-C5.svg" width="90%" alt="LilyGO T-Dongle-C5 Scope Dongle">
+</p>
+
+* **Nessun cablaggio:** il display ST7735 da 0,96" è già collegato sulla scheda (SCLK GPIO 6, MOSI GPIO 2, CS GPIO 10, DC GPIO 3, RST GPIO 1, BLK GPIO 0). Inserisci il dongle direttamente in una porta USB-A del PC.
+* **LED RGB:** il piccolo LED della scheda condivide le linee del display, quindi cambia colore mentre il dongle cerca il canale e mentre è `FREE`. È normale: il firmware lo spegne appena uno Scope si abbina (`P1`–`P4`).
+* **Flashing:** la scheda ha solo il pulsante **BOOT** (niente RST): vedi *Risoluzione dei Problemi* più sotto.
+
 > [!TIP]
 > **Scegliere la porta USB migliore sul PC (importante per la qualità video):** l'ESP32-C5 usa un'interfaccia USB Serial/JTAG integrata la cui velocità effettiva può variare molto a seconda del controller USB del computer. Se l'OpenFIRE Scope Daemon segnala una banda USB bassa (intorno a 140–180 KB/s), prova a collegare lo Scope Dongle a **un'altra porta USB 3.0 posteriore** (le porte gestite direttamente dal controller della CPU anziché quelle del chipset/pannello frontale, oppure un buon hub USB): spesso la banda raddoppia o triplica (350–400+ KB/s) migliorando subito nitidezza e fluidità.
 
@@ -186,7 +212,7 @@ Lo Scope Dongle si basa sulla piccolissima scheda **Waveshare ESP32-C5-ZERO** (4
 
 ## Installazione e Flashing del Firmware
 
-Lo Scope Dongle si programma tramite la sua porta **USB-C**.
+Lo Scope Dongle si programma tramite la sua porta USB (**USB-C** sulla Waveshare ESP32-C5-ZERO, **USB-A** sulla LilyGO T-Dongle-C5).
 
 #### WEB FLASHER (Consigliato per qualsiasi utente)
 Il modo consigliato per installare o aggiornare il firmware. Niente da installare: funziona nel browser.
@@ -203,14 +229,14 @@ Se il tuo browser non supporta il Web Flasher, o preferisci la riga di comando, 
 Il metodo più veloce, senza nient'altro da installare sul computer.
 
 1. Vai alla pagina delle **[Releases](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases)**.
-2. Scarica lo ZIP "Procedura Semplificata" per lo Scope Dongle e il tuo sistema operativo (es. `OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip`).
+2. Scarica lo ZIP "Procedura Semplificata" per lo Scope Dongle e il tuo sistema operativo (es. `OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip` oppure `OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-windows-64bit.zip`).
 3. Estrai tutto lo ZIP in una cartella del computer.
 4. Inserisci lo Scope Dongle nel computer.
 5. Esegui lo script `flash_firmware` (`.bat` su Windows, `.sh` su Linux e macOS) e segui le istruzioni a schermo.
 
 ### Risoluzione dei Problemi
 * **OpenFIRE Scope Daemon attivo (porta occupata):** prima di programmare o aggiornare qualsiasi scheda ESP32 via USB, scegli **"Sospendi (rilascia le porte)"** nel menu dell'icona dello Scope Daemon, così chiude tutte le porte seriali. Al termine clicca **"Riprendi"**.
-* **L'installazione non parte (`Connecting...`):** tieni premuto il piccolo pulsante **BOOT** sulla Waveshare ESP32-C5-ZERO, premi e rilascia **RST** (oppure inserisci il cavo USB tenendo premuto **BOOT**) e rilascia **BOOT** appena parte la scrittura.
+* **L'installazione non parte (`Connecting...`):** tieni premuto il piccolo pulsante **BOOT** sulla Waveshare ESP32-C5-ZERO, premi e rilascia **RST** (oppure inserisci il cavo USB tenendo premuto **BOOT**) e rilascia **BOOT** appena parte la scrittura. Sulla **LilyGO T-Dongle-C5** scollegala, tieni premuto **BOOT** mentre la reinserisci nella porta USB e rilascia **BOOT** appena parte la scrittura.
 * **Falso positivo dell'antivirus (Windows):** lo script usa l'`esptool.exe` originale di Espressif, che alcuni antivirus possono segnalare. Scarica il pacchetto dalla pagina Releases ufficiale e verificane la provenienza prima di consentirne l'esecuzione; non disattivare l'antivirus globalmente.
 * **Installazione manuale:** nella pagina Releases è disponibile anche il singolo file `.bin`, per esptool o programmi grafici (indirizzo `0x0`).
 

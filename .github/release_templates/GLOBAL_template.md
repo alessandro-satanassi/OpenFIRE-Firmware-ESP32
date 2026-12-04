@@ -46,7 +46,7 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
 * **Lightgun on a 4 MB board (Waveshare ESP32-S3 Zero N4R2), coming from 7.0.0:** 7.1.0 changed the flash partitions, so do a clean installation: settings, pins and calibration profiles go back to their defaults. Note them down before updating. The 4 MB dongle and pedal are not affected.
 * **Coming from 6.2.1:** a clean installation is recommended; note your settings first, then configure and calibrate again. Layout files exported with 6.2.1 cannot be imported: set the pins again and export a new file.
 * Use lightgun, dongle, pedal, scope and scope dongle firmware from this same release.
-* **Scope and Scope Dongle:** the Scope needs the lightgun firmware of this release. In the WebApp assign two free pins to **Scope UART TX** and **Scope UART RX**, and cross TX and RX between the Scope and the lightgun. Before flashing an ESP32-C5 board over USB, click **Suspend (release the ports)** in the tray menu of the Scope Daemon. For a first installation hold **BOOT** on the Waveshare ESP32-C5-Zero and press **RST**.
+* **Scope and Scope Dongle:** the Scope needs the lightgun firmware of this release. In the WebApp assign two free pins to **Scope UART TX** and **Scope UART RX**, and cross TX and RX between the Scope and the lightgun. Before flashing an ESP32-C5 board over USB, click **Suspend (release the ports)** in the tray menu of the Scope Daemon. For a first installation hold **BOOT** on the Waveshare ESP32-C5-Zero and press **RST**; on the LilyGO T-Dongle-C5 hold **BOOT** while plugging it into the USB port.
 * Lightgun wireless power saving is on by default (15 minutes, only on battery through the dongle): change it or disable it in **Gun Settings → Input / Output**.
 * One firmware file per board, whatever the camera. A clean installation uses the same file but erases all settings and calibrations.
 * To update a gun already running 7.0.0 or later, hold **Trigger + A** while switching on, for about 2 seconds, or let the Web Flasher restart it into update mode (the serial port then changes: select the new port and retry). For a first installation or a recovery, use the board's BOOT/RESET buttons. Install through the gun's own USB OTG port, not through the dongle.
@@ -65,6 +65,7 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-S3-ESP32-S3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-pocket-dongle-s3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-c5-zero.svg" width="100%"></td>
+    <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-C5.svg" width="100%"></td>
   </tr>
 </table>
 
@@ -96,6 +97,7 @@ New to OpenFIRE? Start from [Getting Started](https://github.com/alessandro-sata
 
 ***Scope Dongle (ESP32-C5):***
 - **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
+- **LILYGO_T_DONGLE_C5** *(this one has an integrated DISPLAY)*
 
 ---
 
@@ -152,6 +154,7 @@ A single firmware file is provided for each board.
 #### ***Scope Dongle:***
 
 - [OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
+- [OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5.bin)
 
 ---
 
@@ -242,10 +245,13 @@ The script will guide you through the installation and automatically search for 
 The script will guide you through the installation and automatically search for the serial port.
 * **Windows (64bit)**
   - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+  - [Download for LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-windows-64bit.zip)
 * **Linux (64bit)**
   - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+  - [Download for LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-linux-amd-64bit.zip)
 * **MacOS (64bit)**
   - [Download for WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+  - [Download for LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-macos-64bit.zip)
 
 ---
 
@@ -304,7 +310,7 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
 * **Lightgun su scheda da 4 MB (Waveshare ESP32-S3 Zero N4R2), se arrivi dalla 7.0.0:** la 7.1.0 ha cambiato le partizioni della flash, quindi fai un'installazione pulita: impostazioni, pin e profili di calibrazione tornano ai valori predefiniti. Annotali prima di aggiornare. Dongle e pedale da 4 MB non sono interessati.
 * **Se arrivi dalla 6.2.1:** è consigliata un'installazione pulita; annota prima le impostazioni, poi configura e calibra di nuovo. I file di layout esportati con la 6.2.1 non si possono importare: reimposta i pin ed esporta un nuovo file.
 * Usa firmware di questa stessa release per lightgun, dongle, pedale, scope e scope dongle.
-* **Scope e Scope Dongle:** lo Scope richiede il firmware della lightgun di questa release. Nella WebApp assegna due pin liberi a **Scope UART TX** e **Scope UART RX**, e incrocia TX e RX tra lo Scope e la lightgun. Prima di flashare una scheda ESP32-C5 via USB, clicca **Sospendi (rilascia le porte)** nel menu dell'icona dello Scope Daemon. Per una prima installazione tieni premuto **BOOT** sulla Waveshare ESP32-C5-Zero e premi **RST**.
+* **Scope e Scope Dongle:** lo Scope richiede il firmware della lightgun di questa release. Nella WebApp assegna due pin liberi a **Scope UART TX** e **Scope UART RX**, e incrocia TX e RX tra lo Scope e la lightgun. Prima di flashare una scheda ESP32-C5 via USB, clicca **Sospendi (rilascia le porte)** nel menu dell'icona dello Scope Daemon. Per una prima installazione tieni premuto **BOOT** sulla Waveshare ESP32-C5-Zero e premi **RST**; sulla LilyGO T-Dongle-C5 tieni premuto **BOOT** mentre la inserisci nella porta USB.
 * Il risparmio energetico wireless della lightgun è attivo per impostazione predefinita (15 minuti, solo a batteria tramite il dongle): cambialo o disattivalo in **Impostazioni Gun → Input / Output**.
 * Un solo file firmware per scheda, qualunque sia la telecamera. L'installazione pulita usa lo stesso file ma elimina tutte le impostazioni e calibrazioni.
 * Per aggiornare una pistola che esegue già la 7.0.0 o successiva, tieni premuti **Grilletto + A** all'accensione, per circa 2 secondi, oppure lascia che il Web Flasher la riavvii in modalità aggiornamento (la porta seriale poi cambia: seleziona la nuova porta e riprova). Per la prima installazione o un recupero usa i pulsanti BOOT/RESET della scheda. Installa dalla porta USB OTG della pistola, non tramite il dongle.
@@ -323,6 +329,7 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-S3-ESP32-S3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-s3-pocket-dongle-s3.svg" width="100%"></td>
     <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/esp32-c5-zero.svg" width="100%"></td>
+    <td align="center"><img src="https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/raw/main/docs/board_scheme/LILYGO-T-Dongle-C5.svg" width="100%"></td>
   </tr>
 </table>
 
@@ -354,6 +361,7 @@ Non conosci ancora OpenFIRE? Parti dai [Primi passi](https://github.com/alessand
 
 ***Scope Dongle (ESP32-C5):***
 - **WAVESHARE_ESP32_C5_ZERO_N4** *(Mini)*
+- **LILYGO_T_DONGLE_C5** *(questo ha il DISPLAY integrato)*
 
 ---
 
@@ -410,6 +418,7 @@ Viene fornito un singolo file firmware per ogni scheda.
 #### ***Scope Dongle:***
 
 - [OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4.bin)
+- [OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5.bin](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5.bin)
 
 ---
 
@@ -500,10 +509,13 @@ Lo script ti guiderà nell'installazione e cercherà automaticamente la porta se
 Lo script ti guiderà nell'installazione e cercherà automaticamente la porta seriale.
 * **Windows (64bit)**
   - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-windows-64bit.zip)
+  - [Download per LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-windows-64bit.zip)
 * **Linux (64bit)**
   - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-linux-amd-64bit.zip)
+  - [Download per LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-linux-amd-64bit.zip)
 * **MacOS (64bit)**
   - [Download per WAVESHARE_ESP32_C5_ZERO_N4](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-WAVESHARE_ESP32_C5_ZERO_N4-macos-64bit.zip)
+  - [Download per LILYGO_T_DONGLE_C5](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/releases/download/<TAG>/OpenFIRE-SCOPE_DONGLE-LILYGO_T_DONGLE_C5-macos-64bit.zip)
 
 ---
 
