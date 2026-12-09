@@ -162,6 +162,13 @@ typedef struct __attribute__ ((packed)) {
 #define OPENFIRE_SCOPE_PAUSE_VALID_MS        500   // q = 1 only with a PAUSE in the last 500 ms / q = 1 solo con una PAUSE negli ultimi 500 ms
 #define OPENFIRE_SCOPE_SESSION_FLAG_MS       1000  // bit 3 during the first second of video / bit 3 nel primo secondo di video
 #define OPENFIRE_SCOPE_TX_RETRY              5     // attempts with the Wi-Fi queue full / tentativi con la coda Wi-Fi piena
+// EN: Minimum time between two video slices on the radio: the Wi-Fi RX pool of the scope is small. 15 slices = 22.5 ms
+//     per frame (about 44 fps at most). It can also be set from the build flags (-D OPENFIRE_SCOPE_SLICE_GAP_US=...).
+// IT: Tempo minimo tra due fasce video in aria: il pool RX Wi-Fi del mirino e' piccolo. 15 fasce = 22,5 ms per frame
+//     (al massimo circa 44 fps). Si puo' impostare anche dai flag di compilazione (-D OPENFIRE_SCOPE_SLICE_GAP_US=...).
+#ifndef OPENFIRE_SCOPE_SLICE_GAP_US
+  #define OPENFIRE_SCOPE_SLICE_GAP_US        1500  // us
+#endif
 
 // EN: Scope sizes: ring of the received slices in bytes, each slice followed by 4 bytes 0xFF for the bit reader of
 //     the decoder and taking only its length: 12 slices of the maximum size, or many more of the usual ones.

@@ -1019,7 +1019,7 @@ static void scopeVideoTask(void *param) {
   static uint8_t pkt[OPENFIRE_SCOPE_VIDEO_MAX_PACKET];
   // EN: Space the UDP slices even when USB delivers a full frame at once. The Wi-Fi RX pool on the scope is small.
   // IT: Distanzia le fasce UDP anche se la USB consegna tutto il frame insieme. Il pool RX Wi-Fi del mirino e' piccolo.
-  static constexpr int64_t SliceGapUs = 1500;
+  static constexpr int64_t SliceGapUs = OPENFIRE_SCOPE_SLICE_GAP_US;   // see/vedi OpenFIRE_Wireless_Scope.h
   static StaticSemaphore_t readyMem;
   const SemaphoreHandle_t ready = xSemaphoreCreateBinaryStatic(&readyMem);
   esp_timer_create_args_t timerArgs = {};
