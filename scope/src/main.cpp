@@ -14,6 +14,26 @@
 #include <Arduino.h>
 #include <SPI.h>
 
+#if CONFIG_IDF_TARGET_ESP32C5 && CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP
+  #include "esp_heap_caps.h"
+  #include "freertos/idf_additions.h"
+#endif
+
+#if defined(SCOPE_WIFI_STATIC_RX_BUFFERS)
+  #include <esp_wifi.h>
+
+  // EN: Bench A/B test: change only the number of hardware RX buffers passed by Arduino.
+  // IT: Prova A/B al banco: cambia solo il numero dei buffer hardware RX passato da Arduino.
+  // Link with -Wl,--wrap=esp_wifi_init / Collegare con -Wl,--wrap=esp_wifi_init.
+  extern "C" esp_err_t __real_esp_wifi_init(const wifi_init_config_t *config);
+
+  extern "C" esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t *config) {
+    wifi_init_config_t adjusted = *config;
+    adjusted.static_rx_buf_num = SCOPE_WIFI_STATIC_RX_BUFFERS;
+    return __real_esp_wifi_init(&adjusted);
+  }
+#endif // SCOPE_WIFI_STATIC_RX_BUFFERS
+
 // ===================================================================================
 // HARDWARE ABSTRACTION: OPTIONAL GRAPHICS MANAGEMENT / GESTIONE GRAFICA OPZIONALE
 // ===================================================================================
@@ -492,7 +512,15 @@ static void scopeSleep() {
 // MAIN SETUP
 // ===================================================================================
 
-// The main show!
+static void scopeStartServiceTask(TaskFunction_t task, const char *name, uint32_t stackSize, UBaseType_t priority) {
+  // Keep the UART and status stacks out of the main SRAM used by Wi-Fi RX.
+  // Tieni gli stack di UART e schermate di stato fuori dalla SRAM principale usata dalla RX Wi-Fi.
+  #if CONFIG_IDF_TARGET_ESP32C5 && CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP
+  if (xTaskCreateWithCaps(task, name, stackSize, NULL, priority, NULL, MALLOC_CAP_RTCRAM | MALLOC_CAP_8BIT) == pdPASS) return;
+  #endif
+  xTaskCreate(task, name, stackSize, NULL, priority, NULL);
+}
+
 void setup() { 
 
   #ifdef SCOPE_CPU_FREQ_MHZ
@@ -510,7 +538,7 @@ void setup() {
   // IT: UART con l'S3: aperta sullo stack di setup() cosi' scopeUartTask richiede poco stack, e risponde durante il logo.
   #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
     SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
-    xTaskCreate(scopeUartTask, "scopeUart", 1536, NULL, 2, NULL);
+    scopeStartServiceTask(scopeUartTask, "scopeUart", 1536, 2);
   #endif // SCOPE_UART_TX_GPIO && SCOPE_UART_RX_GPIO
 
   // 1. HARDWARE INITIALIZATION / INIZIALIZZAZIONE HARDWARE (Video Feedback)
@@ -533,7 +561,7 @@ void setup() {
         // EN: From here the display is drawn only by the video and by the task of the state screens, one at a time.
         // IT: Da qui il display lo disegnano solo il video e il task delle schermate di stato, uno alla volta.
         scopeVideoBegin(&tft);
-        xTaskCreate(scopeDisplayTask, "scopeDisplay", 3072, NULL, 1, NULL);
+        scopeStartServiceTask(scopeDisplayTask, "scopeDisplay", 3072, 1);
       }
     #endif // USE_LOVYAN_GFX
   #endif // USES_DISPLAY

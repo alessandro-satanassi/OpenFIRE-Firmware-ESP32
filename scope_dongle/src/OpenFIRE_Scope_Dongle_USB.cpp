@@ -26,6 +26,21 @@
 #include "OpenFIRE_Wireless_Scope.h"
 #include "OpenFIRE-SCOPE-DONGLE-version.h"
 
+#ifdef SCOPE_DONGLE_RADIO_TRACE
+#include <atomic>
+#include "esp_private/wifi.h"
+
+static std::atomic<uint32_t> d_radioTxOk{0}, d_radioTxFail{0};
+static esp_err_t d_radioTraceStatus = ESP_ERR_INVALID_STATE;
+
+// Counts all AP TX completions (including control traffic) for isolated video tests.
+// Conta gli esiti di tutti gli invii dell'AP (incluso il traffico di controllo), per prove isolate del video.
+static void radioTxDone(uint8_t iface, uint8_t *, uint16_t *, bool ok) {
+  if (iface != WIFI_IF_AP) return;
+  (ok ? d_radioTxOk : d_radioTxFail).fetch_add(1, std::memory_order_relaxed);
+}
+#endif // SCOPE_DONGLE_RADIO_TRACE
+
 #define USB_SYNC_0            0xA5
 #define USB_SYNC_1            0x5A
 #define USB_TYPE_VIDEO        OPENFIRE_SCOPE_VIDEO_MARKER   // 0x4D 'M'
@@ -158,6 +173,9 @@ static void usbHandleControl(const char *data, uint16_t len) {
     usbSendControl(answer);
     #endif // SCOPE_DONGLE_USB_DEBUG
   } else if (usbTextIs(text, len, "START")) {   // video of the slot starts: new session / parte il video dello slot: sessione nuova
+    #ifdef SCOPE_DONGLE_RADIO_TRACE
+    d_radioTraceStatus = esp_wifi_set_tx_done_cb(radioTxDone);
+    #endif
     WirelessScope.videoStart();
   } else if (usbTextIs(text, len, "PAUSE")) {   // game paused, every 200 ms / gioco in pausa, ogni 200 ms
     WirelessScope.videoPause();
@@ -363,6 +381,12 @@ static void scopeUsbTask(void *param) {
                (unsigned long)g_usbRxBytes, (unsigned long)WirelessScope.video_tx_bytes,
                (unsigned long)WirelessScope.video_drop, (unsigned long)WirelessScope.video_qfull);
       usbSendControl(stat);
+      #ifdef SCOPE_DONGLE_RADIO_TRACE
+      snprintf(stat, sizeof(stat), "OF_RADIO;OK=%lu;FAIL=%lu;REG=%d",
+               (unsigned long)d_radioTxOk.load(std::memory_order_relaxed),
+               (unsigned long)d_radioTxFail.load(std::memory_order_relaxed), (int)d_radioTraceStatus);
+      usbSendControl(stat);
+      #endif
     }
 
     // 4. EN: Output towards the PC stuck: see usbUnstick(). After a reset of the IN FIFO the state is sent again: after

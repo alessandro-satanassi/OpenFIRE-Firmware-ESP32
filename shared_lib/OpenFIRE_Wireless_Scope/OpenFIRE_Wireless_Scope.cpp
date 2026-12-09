@@ -16,6 +16,9 @@
 #include "OpenFIRE_Wireless_Scope.h"
 #include "freertos/semphr.h"
 #include "lwip/sockets.h"
+#ifdef SCOPE_DONGLE
+  #include "esp_timer.h"
+#endif // SCOPE_DONGLE
 #ifdef SCOPE
   #include "freertos/queue.h"
 #endif // SCOPE
@@ -834,18 +837,19 @@ bool WirelessScope_::rescanChannel() {
 
 // ----------------- video: queue and transmission / video: coda e trasmissione -----------------
 // EN: The USB task puts the packets of the PC in the queue, the video task passes them to the Wi-Fi one at a time.
-//     When the first slice of a newer frame arrives, the slices of the older frames still waiting are discarded:
-//     the most recent frame always wins. The session and bit 3 are written when the packet enters the queue,
+//     A newer frame replaces a backlog. Let a short tail finish first to preserve the preceding frame.
+//     The session and bit 3 are written when the packet enters the queue,
 //     so after a START a slice of the old session never gets the new number.
 // IT: Il task della USB mette in coda i pacchetti del PC, il task del video li passa al Wi-Fi uno alla volta.
-//     Quando arriva la prima fascia di un frame piu' nuovo, le fasce dei frame vecchi ancora in attesa si scartano:
-//     vince sempre il frame piu' recente. Sessione e bit 3 si scrivono quando il pacchetto entra in coda,
+//     Un frame nuovo sostituisce un arretrato. Si lasciano inviare le ultime fasce se ne restano poche, per completare il frame precedente.
+//     Sessione e bit 3 si scrivono quando il pacchetto entra in coda,
 //     cosi' dopo uno START una fascia della sessione vecchia non riceve mai il numero nuovo.
 typedef struct {
   uint16_t len;
   uint8_t  data[OPENFIRE_SCOPE_VIDEO_MAX_PACKET];
 } ScopeVideoSlot;
 
+static constexpr uint8_t VideoTailSlices = 4;  // 6 ms of pacing at 1.5 ms per slice / 6 ms con fasce distanziate di 1,5 ms
 static ScopeVideoSlot     g_vq[OPENFIRE_SCOPE_DONGLE_QUEUE];
 static uint8_t            g_vqHead = 0;
 static uint8_t            g_vqCount = 0;
@@ -888,7 +892,7 @@ bool WirelessScope_::videoPush(const uint8_t *pkt, uint16_t len) {
 
   const uint16_t frame = videoFrame(pkt);
   xSemaphoreTake(g_vqMutex, portMAX_DELAY);
-  if (g_vqCount > 0 && videoFrameNewer(frame, g_vqLastFrame)) {   // older frames still waiting / frame vecchi ancora in attesa
+  if (g_vqCount > VideoTailSlices && videoFrameNewer(frame, g_vqLastFrame)) {
     video_drop = video_drop + g_vqCount;
     g_vqCount = 0;
   }
@@ -965,11 +969,11 @@ static bool videoNewerWaiting(uint16_t frame) {
 // EN: Sending straight from the slice already in memory with sendto() on a BSD socket: WiFiUDP::write() copies every
 //     byte, one call each, into its own buffer before the same sendto(). For UDP lwIP does not use MSG_DONTWAIT (it is
 //     harmless): the send is handed to the lwIP task and a full Wi-Fi queue comes back as an error, as with WiFiUDP
-//     (handled as before: QFULL, new attempt in 1 ms).
+//     (QFULL, retry at the next send time).
 // IT: Invio diretto dalla fascia gia' in memoria con sendto() su un socket BSD: WiFiUDP::write() copia ogni byte, una
 //     chiamata ciascuno, nel suo buffer prima della stessa sendto(). Per UDP lwIP non usa MSG_DONTWAIT (e' innocuo):
-//     l'invio passa al task di lwIP e una coda Wi-Fi piena torna come errore, come con WiFiUDP (gestito come prima:
-//     QFULL, nuovo tentativo fra 1 ms).
+//     l'invio passa al task di lwIP e una coda Wi-Fi piena torna come errore, come con WiFiUDP (QFULL, nuovo
+//     tentativo al prossimo invio).
 static int videoSocket() {
   static int sock = -1;
   if (sock >= 0) return sock;
@@ -995,8 +999,36 @@ static bool videoSend(const uint8_t *data, uint16_t len) {
   return sendto(sock, data, len, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) == (int)len;
 }
 
+static void videoSendReady(void *arg) {
+  xSemaphoreGive(static_cast<SemaphoreHandle_t>(arg));
+}
+
+static void videoWaitForSend(int64_t nextSendUs, esp_timer_handle_t timer, SemaphoreHandle_t ready) {
+  for (;;) {
+    const int64_t remainingUs = nextSendUs - esp_timer_get_time();
+    if (remainingUs <= 0) return;
+    if (timer != NULL && esp_timer_start_once(timer, (uint64_t)remainingUs) == ESP_OK) {
+      xSemaphoreTake(ready, portMAX_DELAY);
+    } else {
+      vTaskDelay(1);
+    }
+  }
+}
+
 static void scopeVideoTask(void *param) {
   static uint8_t pkt[OPENFIRE_SCOPE_VIDEO_MAX_PACKET];
+  // EN: Space the UDP slices even when USB delivers a full frame at once. The Wi-Fi RX pool on the scope is small.
+  // IT: Distanzia le fasce UDP anche se la USB consegna tutto il frame insieme. Il pool RX Wi-Fi del mirino e' piccolo.
+  static constexpr int64_t SliceGapUs = 1500;
+  static StaticSemaphore_t readyMem;
+  const SemaphoreHandle_t ready = xSemaphoreCreateBinaryStatic(&readyMem);
+  esp_timer_create_args_t timerArgs = {};
+  timerArgs.callback = videoSendReady;
+  timerArgs.arg = ready;
+  timerArgs.name = "scopeTxGap";
+  esp_timer_handle_t timer = NULL;
+  if (esp_timer_create(&timerArgs, &timer) != ESP_OK) timer = NULL;
+  int64_t nextSendUs = 0;
   uint16_t len = 0;
   uint32_t lastPresenceMs = 0;
 
@@ -1004,25 +1036,29 @@ static void scopeVideoTask(void *param) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));   // a new packet or 10 ms / un pacchetto nuovo oppure 10 ms
 
     // 1. EN: Video: one packet at a time to the Wi-Fi stack. / IT: video: un pacchetto alla volta allo stack Wi-Fi.
-    while (videoPop(pkt, &len)) {
+    for (;;) {
+      videoWaitForSend(nextSendUs, timer, ready);
+      if (!videoPop(pkt, &len)) break;
       if (!g_peerActive) continue;   // the scope left / il mirino se n'e' andato
       const uint16_t frame = videoFrame(pkt);
       g_lastFrameSent = frame;
+      bool sent = false;
       for (uint8_t attempt = 0; attempt < OPENFIRE_SCOPE_TX_RETRY; attempt++) {
-        if (videoSend(pkt, len)) {
-          WirelessScope.video_tx_bytes = WirelessScope.video_tx_bytes + len;
-          break;
-        }
-        // EN: Wi-Fi transmit queue full: a new attempt in 1 ms, unless a newer frame is already waiting.
-        // IT: Coda di trasmissione Wi-Fi piena: nuovo tentativo fra 1 ms, a meno che un frame piu' nuovo sia gia' in attesa.
+        if (attempt != 0) videoWaitForSend(nextSendUs, timer, ready);
+        if (!g_peerActive || pkt[SCOPE_VIDEO_B_SESSION] != WirelessScope.video_session) break;
+        if (attempt != 0 && videoNewerWaiting(frame)) break;
+        sent = videoSend(pkt, len);
+        nextSendUs = esp_timer_get_time() + SliceGapUs;
+        if (sent) break;
         if (attempt == 0) WirelessScope.video_qfull = WirelessScope.video_qfull + 1;
-        if (videoNewerWaiting(frame) || attempt == OPENFIRE_SCOPE_TX_RETRY - 1) {
-          xSemaphoreTake(g_vqMutex, portMAX_DELAY);
+      }
+      if (sent) {
+        WirelessScope.video_tx_bytes = WirelessScope.video_tx_bytes + len;
+      } else {
+        xSemaphoreTake(g_vqMutex, portMAX_DELAY);
+        if (g_peerActive && pkt[SCOPE_VIDEO_B_SESSION] == WirelessScope.video_session)
           WirelessScope.video_drop = WirelessScope.video_drop + 1;
-          xSemaphoreGive(g_vqMutex);
-          break;
-        }
-        vTaskDelay(pdMS_TO_TICKS(1));
+        xSemaphoreGive(g_vqMutex);
       }
     }
 
@@ -1059,7 +1095,7 @@ static void scopeVideoInit() {
   if (g_vqMutex == NULL) g_vqMutex = xSemaphoreCreateMutexStatic(&g_vqMutexMem);
   if (g_videoTask == NULL) {
     g_videoTaskTryMs = millis();
-    if (xTaskCreate(scopeVideoTask, "scopeVideo", 4096, NULL, 6, &g_videoTask) != pdPASS) g_videoTask = NULL;   // above the USB task (5): every packet goes out at once / sopra il task della USB (5): ogni pacchetto parte subito
+    if (xTaskCreate(scopeVideoTask, "scopeVideo", 4096, NULL, 6, &g_videoTask) != pdPASS) g_videoTask = NULL;   // above the USB task (5) / sopra il task della USB (5)
   }
 }
 

@@ -161,7 +161,7 @@ typedef struct __attribute__ ((packed)) {
 #define OPENFIRE_SCOPE_PRESENCE_EVERY_MS     200   // one presence every 200 ms / una presenza ogni 200 ms
 #define OPENFIRE_SCOPE_PAUSE_VALID_MS        500   // q = 1 only with a PAUSE in the last 500 ms / q = 1 solo con una PAUSE negli ultimi 500 ms
 #define OPENFIRE_SCOPE_SESSION_FLAG_MS       1000  // bit 3 during the first second of video / bit 3 nel primo secondo di video
-#define OPENFIRE_SCOPE_TX_RETRY              5     // attempts, 1 ms apart, with the Wi-Fi queue full / tentativi, a 1 ms, con la coda Wi-Fi piena
+#define OPENFIRE_SCOPE_TX_RETRY              5     // attempts with the Wi-Fi queue full / tentativi con la coda Wi-Fi piena
 
 // EN: Scope sizes: ring of the received slices in bytes, each slice followed by 4 bytes 0xFF for the bit reader of
 //     the decoder and taking only its length: 12 slices of the maximum size, or many more of the usual ones.

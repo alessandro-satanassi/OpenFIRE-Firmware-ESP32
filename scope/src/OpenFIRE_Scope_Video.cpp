@@ -19,6 +19,9 @@
 #include <string.h>
 #include "freertos/semphr.h"
 #include "esp_heap_caps.h"
+#if CONFIG_IDF_TARGET_ESP32C5 && CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP
+#include "freertos/idf_additions.h"
+#endif
 #include "OpenFIRE_Wireless_Scope.h"
 #include "OpenFIRE_Scope_Decoder.h"
 
@@ -26,6 +29,100 @@
 #define SCOPE_VIDEO_DEBUG_USB_ON
 #include "driver/usb_serial_jtag.h"
 #endif // SCOPE_VIDEO_DEBUG && SCOPE_VIDEO_DEBUG_USB
+
+#ifdef SCOPE_WIFI_HW_RX_TRACE
+  #if !defined(SCOPE_VIDEO_DEBUG_USB_ON) || !defined(CONFIG_IDF_TARGET_ESP32C5)
+    #error SCOPE_WIFI_HW_RX_TRACE requires SCOPE_VIDEO_DEBUG, SCOPE_VIDEO_DEBUG_USB and ESP32-C5
+  #endif
+  #include "esp_private/esp_wifi_he_private.h"
+#endif
+
+#ifdef SCOPE_VIDEO_RX_TRACE
+  #ifndef SCOPE_VIDEO_DEBUG
+    #error SCOPE_VIDEO_RX_TRACE requires SCOPE_VIDEO_DEBUG
+  #endif
+  #include <atomic>
+  #include "esp_netif.h"
+  #include "lwip/udp.h"
+  #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+    #include "esp_wifi.h"
+  #endif
+
+  // Bench counters at the Wi-Fi driver hand-off and at the UDP stack entry.
+  // Contatori di prova all'uscita dal driver Wi-Fi e all'ingresso nello stack UDP.
+  struct ScopeRxTrace {
+    uint32_t net;
+    uint32_t udp;
+    uint32_t netErrors;
+    #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+    uint32_t slices[OPENFIRE_SCOPE_VIDEO_SLICES];
+    #endif
+  };
+
+  static std::atomic<uint32_t> d_netRx{0}, d_udpRx{0}, d_netErrors{0};
+  static ScopeRxTrace d_traceStart{}, d_traceEnd{};
+  #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+  static std::atomic<uint32_t> d_netSlices[OPENFIRE_SCOPE_VIDEO_SLICES]{};
+  static size_t d_traceMinHeap = 0;
+  #endif
+
+  static ScopeRxTrace rxTraceSnapshot() {
+    ScopeRxTrace trace{};
+    trace.net = d_netRx.load(std::memory_order_relaxed);
+    trace.udp = d_udpRx.load(std::memory_order_relaxed);
+    trace.netErrors = d_netErrors.load(std::memory_order_relaxed);
+    #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+    for (uint8_t i = 0; i < OPENFIRE_SCOPE_VIDEO_SLICES; i++) {
+      trace.slices[i] = d_netSlices[i].load(std::memory_order_relaxed);
+    }
+    #endif
+    return trace;
+  }
+
+  static int videoDatagramSlice(const uint8_t *udp, size_t len) {
+    constexpr size_t udpHeaderSize = 8;
+    if (len <= udpHeaderSize + OPENFIRE_SCOPE_VIDEO_HEADER ||
+        ((uint16_t(udp[2]) << 8) | udp[3]) != OPENFIRE_SCOPE_VIDEO_PORT ||
+        udp[udpHeaderSize + SCOPE_VIDEO_B_MARKER] != OPENFIRE_SCOPE_VIDEO_MARKER) return -1;
+    const uint8_t slice = udp[udpHeaderSize + SCOPE_VIDEO_B_SLICE];
+    return slice < OPENFIRE_SCOPE_VIDEO_SLICES ? slice : -1;
+  }
+
+  extern "C" esp_err_t __real_esp_netif_receive(esp_netif_t *, void *, size_t, void *);
+  extern "C" esp_err_t __wrap_esp_netif_receive(esp_netif_t *netif, void *buffer, size_t len, void *eb) {
+    constexpr size_t ethernetHeaderSize = 14;
+    constexpr size_t minimumIpv4HeaderSize = 20;
+    const uint8_t *frame = static_cast<const uint8_t *>(buffer);
+    int slice = -1;
+    if (frame && len >= ethernetHeaderSize + minimumIpv4HeaderSize && frame[12] == 0x08 && frame[13] == 0x00) {
+      const uint8_t *ip = frame + ethernetHeaderSize;
+      const size_t ipHeaderSize = (ip[0] & 0x0F) * 4;
+      if ((ip[0] >> 4) == 4 && ip[9] == 17 && !(ip[6] & 0x3F) && ip[7] == 0 &&
+          ipHeaderSize >= minimumIpv4HeaderSize &&
+          len >= ethernetHeaderSize + ipHeaderSize) {
+        slice = videoDatagramSlice(ip + ipHeaderSize, len - ethernetHeaderSize - ipHeaderSize);
+      }
+    }
+    if (slice >= 0) {
+      d_netRx.fetch_add(1, std::memory_order_relaxed);
+      #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+      d_netSlices[slice].fetch_add(1, std::memory_order_relaxed);
+      #endif
+    }
+    const esp_err_t result = __real_esp_netif_receive(netif, buffer, len, eb);
+    if (slice >= 0 && result != ESP_OK) d_netErrors.fetch_add(1, std::memory_order_relaxed);
+    return result;
+  }
+
+  extern "C" void __real_udp_input(struct pbuf *, struct netif *);
+  extern "C" void __wrap_udp_input(struct pbuf *p, struct netif *netif) {
+    uint8_t header[8 + OPENFIRE_SCOPE_VIDEO_HEADER];
+    if (pbuf_copy_partial(p, header, sizeof(header), 0) == sizeof(header) && videoDatagramSlice(header, p->tot_len) >= 0) {
+      d_udpRx.fetch_add(1, std::memory_order_relaxed);
+    }
+    __real_udp_input(p, netif);
+  }
+#endif // SCOPE_VIDEO_RX_TRACE
 
 // EN: From the main: state of the display (Command of the S3) and roll of the lightgun.
 // IT: Dal main: stato del display (Comando dell'S3) e roll della lightgun.
@@ -35,6 +132,8 @@ extern volatile bool   scope_logo_spin_on;   // sprite of the turning logo in me
 
 #define BAND_BYTES    (SCOPE_DEC_W * SCOPE_ROT_BAND_H * 2)    // 3840: output band / fascia di uscita
 #define ALL_SLICES    ((1u << SCOPE_DEC_SLICES) - 1)
+
+static_assert(SCOPE_DEC_SLICES == OPENFIRE_SCOPE_VIDEO_SLICES, "decoder and radio slice count differ");
 
 static LGFX             *g_tft = NULL;
 static SemaphoreHandle_t g_panelMutex = NULL;
@@ -218,12 +317,16 @@ static void rotateFrame() {
   #else
     const int angle = -roll;   // the image turns opposite to the lightgun / l'immagine gira al contrario della lightgun
   #endif // SCOPE_ROLL_INVERT
-  int32_t c, s;
-  scopeRotAngle(angle, &c, &s);
+  static int preparedAngle = SCOPE_ROLL_MAX + 1;
+  static ScopeRotation rotation;
+  if (angle != preparedAngle) {
+    rotation = scopeRotPrepare(angle);
+    preparedAngle = angle;
+  }
   for (uint8_t band = 0; band < SCOPE_ROT_BANDS; band++) {
     const uint8_t b = outFreeBuffer();
     g_bufBusy[b] = true;
-    scopeRotBandYcc(g_mcu, band, c, s, g_out[b]);
+    scopeRotBandYcc(g_mcu, band, rotation, g_out[b]);
     const uint8_t tail = (uint8_t)((g_qHead + g_qCount) % g_nOut);
     g_qBand[tail] = band;
     g_qBuf[tail] = b;
@@ -282,6 +385,9 @@ static void stopVideo() {
   d_rx1 = WirelessScope.video_rx_slices;
   d_full1 = WirelessScope.video_rx_full;
   d_bad1 = WirelessScope.video_rx_bad;
+  #ifdef SCOPE_VIDEO_RX_TRACE
+  d_traceEnd = rxTraceSnapshot();
+  #endif
   #endif // SCOPE_VIDEO_DEBUG
   WirelessScope.videoActive(false);
   panelGive();
@@ -313,6 +419,12 @@ static void showFrame() {
     d_rx0 = WirelessScope.video_rx_slices;
     d_full0 = WirelessScope.video_rx_full;
     d_bad0 = WirelessScope.video_rx_bad;
+    #ifdef SCOPE_VIDEO_RX_TRACE
+    d_traceStart = rxTraceSnapshot();
+    #ifdef SCOPE_VIDEO_DEBUG_USB_ON
+    d_traceMinHeap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    #endif
+    #endif
     #endif // SCOPE_VIDEO_DEBUG
     g_active = true;
     panelTake();
@@ -432,7 +544,7 @@ static void usbDebugBegin() {
   if (!usb_serial_jtag_is_driver_installed()) {
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     cfg.rx_buffer_size = 256;
-    cfg.tx_buffer_size = 512;   // two lines / due righe
+    cfg.tx_buffer_size = 512;   // enough for a full trace line / sufficiente per una riga di diagnostica completa
     d_usbOn = usb_serial_jtag_driver_install(&cfg) == ESP_OK;
   } else {
     d_usbOn = true;
@@ -518,7 +630,11 @@ static void debugStats() {
   const uint32_t now = millis();
   if (now - statMs < 1000) return;
   statMs = now;
+  #ifdef SCOPE_VIDEO_RX_TRACE
+  char l[6][32];
+  #else
   char l[6][24];
+  #endif
   // EN: last video: average FPS and frames, then per frame the average decoding and rotation (us) and the longest
   //     rotation (RM); slices received, lost with the ring full and discarded during the video.
   // IT: ultimo video: FPS medi e frame, poi per frame la decodifica e la rotazione medie (us) e la rotazione piu'
@@ -529,12 +645,22 @@ static void debugStats() {
   snprintf(l[0], sizeof(l[0]), "FPS %lu FR %lu", (unsigned long)(ms ? (uint64_t)d_frames * 1000 / ms : 0), (unsigned long)d_frames);
   snprintf(l[1], sizeof(l[1]), "COR %lu OLD %lu", (unsigned long)d_corrupt, (unsigned long)d_old);
   snprintf(l[2], sizeof(l[2]), "DUP %lu BLK %lu", (unsigned long)d_dup, (unsigned long)d_black);
+  #ifdef SCOPE_VIDEO_RX_TRACE
+  const ScopeRxTrace trace = g_active ? rxTraceSnapshot() : d_traceEnd;
+  const unsigned long net = trace.net - d_traceStart.net;
+  const unsigned long udp = trace.udp - d_traceStart.udp;
+  const unsigned long netErrors = trace.netErrors - d_traceStart.netErrors;
+  snprintf(l[3], sizeof(l[3]), "NET %lu UDP %lu", net, udp);
+  snprintf(l[4], sizeof(l[4]), "ERR %lu RX %lu", netErrors, (unsigned long)rx);
+  #else
   snprintf(l[3], sizeof(l[3]), "DEC %lu ROT %lu", (unsigned long)(d_frames ? d_decUs / d_frames : 0), (unsigned long)(d_frames ? d_rotUs / d_frames : 0));
   snprintf(l[4], sizeof(l[4]), "RM %lu RX %lu", (unsigned long)d_rotMax, (unsigned long)rx);
+  #endif
   snprintf(l[5], sizeof(l[5]), "FULL %lu BAD %lu", (unsigned long)((g_active ? WirelessScope.video_rx_full : d_full1) - d_full0),
            (unsigned long)((g_active ? WirelessScope.video_rx_bad : d_bad1) - d_bad0));
   // EN: buffers taken: output bands and free memory now (KB). / IT: buffer presi: fasce di uscita e memoria libera ora (KB).
-  if (g_buffers) snprintf(d_mem, sizeof(d_mem), "MEM OK O%u H%u", g_nOut, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  const size_t heap = g_buffers ? heap_caps_get_free_size(MALLOC_CAP_INTERNAL) : 0;
+  if (g_buffers) snprintf(d_mem, sizeof(d_mem), "MEM OK O%u H%u", g_nOut, (unsigned)(heap / 1024));
 
   #ifdef SCOPE_VIDEO_DEBUG_USB_ON
   // EN: The same numbers on the USB, also during the video; the bytes from the PC (e.g. WHOAMI of the daemon that tries
@@ -542,10 +668,28 @@ static void debugStats() {
   // IT: Gli stessi numeri sulla USB, anche durante il video; i byte dal PC (per esempio WHOAMI del demone che prova la
   //     porta) si buttano, cosi' le sue scritture non aspettano mai.
   if (d_usbOn) {
+    #ifdef SCOPE_VIDEO_RX_TRACE
+    static char u[512];
+    // NETB: 15 counts since the video began, eight hex digits per slice, from top to bottom.
+    // NETB: 15 conteggi dall'inizio del video, otto cifre esadecimali per fascia, dall'alto in basso.
+    constexpr size_t bandDigits = 8 * OPENFIRE_SCOPE_VIDEO_SLICES;
+    if (g_active && heap < d_traceMinHeap) d_traceMinHeap = heap;
+    int rssi;
+    if (esp_wifi_sta_get_rssi(&rssi) != ESP_OK) rssi = -128;
+    wifi_phy_mode_t mode{};
+    const int phy = esp_wifi_sta_get_negotiated_phymode(&mode) == ESP_OK ? static_cast<int>(mode) : -1;
+    #else
     static char u[256];
+    constexpr size_t bandDigits = 0;
+    #endif
     static uint8_t junk[64];
-    const int n = snprintf(u, sizeof(u),
-        "SCOPE;MS=%lu;ACT=%u;SES=%u;FPS=%lu;FR=%lu;COR=%lu;OLD=%lu;DUP=%lu;BLK=%lu;DEC=%lu;ROT=%lu;DMA=%lu;RM=%lu;RX=%lu;FULL=%lu;BAD=%lu;HEAP=%u\r\n",
+    static constexpr char format[] =
+        "SCOPE;MS=%lu;ACT=%u;SES=%u;FPS=%lu;FR=%lu;COR=%lu;OLD=%lu;DUP=%lu;BLK=%lu;DEC=%lu;ROT=%lu;DMA=%lu;RM=%lu;RX=%lu;FULL=%lu;BAD=%lu;HEAP=%u"
+        #ifdef SCOPE_VIDEO_RX_TRACE
+        ";NET=%lu;UDP=%lu;ERR=%lu;RSSI=%d;PHY=%d;CH=%u;HEAPMIN=%zu;HEAPLOW=%zu;NETB="
+        #endif
+        ;
+    const int n = snprintf(u, sizeof(u), format,
         (unsigned long)now, (unsigned)g_active, (unsigned)g_session,
         (unsigned long)(ms ? (uint64_t)d_frames * 1000 / ms : 0), (unsigned long)d_frames,
         (unsigned long)d_corrupt, (unsigned long)d_old, (unsigned long)d_dup, (unsigned long)d_black,
@@ -553,8 +697,35 @@ static void debugStats() {
         (unsigned long)(d_frames ? d_dmaUs / d_frames : 0), (unsigned long)d_rotMax, (unsigned long)rx,
         (unsigned long)((g_active ? WirelessScope.video_rx_full : d_full1) - d_full0),
         (unsigned long)((g_active ? WirelessScope.video_rx_bad : d_bad1) - d_bad0),
-        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
-    if (n > 0 && n < (int)sizeof(u)) usb_serial_jtag_write_bytes(u, (size_t)n, 0);   // no room: the line is lost / niente posto: la riga si perde
+        (unsigned)(heap / 1024)
+        #ifdef SCOPE_VIDEO_RX_TRACE
+        , net, udp, netErrors, rssi, phy, (unsigned)WirelessScope.channel, d_traceMinHeap,
+          heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)
+        #endif
+    );
+    if (n > 0 && (size_t)n + bandDigits + 2 <= sizeof(u)) {
+      size_t len = (size_t)n;
+      #ifdef SCOPE_VIDEO_RX_TRACE
+      constexpr char hex[] = "0123456789abcdef";
+      for (uint8_t i = 0; i < OPENFIRE_SCOPE_VIDEO_SLICES; i++) {
+        const uint32_t count = trace.slices[i] - d_traceStart.slices[i];
+        for (int shift = 28; shift >= 0; shift -= 4) u[len++] = hex[(count >> shift) & 0x0F];
+      }
+      #endif
+      u[len++] = '\r';
+      u[len++] = '\n';
+      usb_serial_jtag_write_bytes(u, len, 0);   // no room: the line is lost / niente posto: la riga si perde
+    }
+    #ifdef SCOPE_WIFI_HW_RX_TRACE
+    // Raw hardware counters, sampled without clearing them / contatori hardware grezzi, letti senza azzerarli.
+    esp_test_hw_rx_statistics_t radio{};
+    const esp_err_t status = esp_test_get_hw_rx_statistics(&radio);
+    const int radioLen = snprintf(u, sizeof(u),
+        "SCOPE_RADIO;MS=%lu;REG=%d;MPDU=%u;DATA=%u;BUF=%u;FIFO=%u;FCS=%u;ABORT=%u\r\n",
+        (unsigned long)now, (int)status, (unsigned)radio.rx_mpdu, (unsigned)radio.rx_datasuc,
+        (unsigned)radio.rx_buf_fullcnt, (unsigned)radio.rx_fifo_ovfcnt, (unsigned)radio.rx_fcs_err, (unsigned)radio.rx_abort);
+    if (radioLen > 0 && (size_t)radioLen < sizeof(u)) usb_serial_jtag_write_bytes(u, (size_t)radioLen, 0);
+    #endif
     for (uint8_t i = 0; i < 4 && usb_serial_jtag_read_bytes(junk, sizeof(junk), 0) > 0; i++) {}   // at most the whole ring (256) / al massimo tutto l'anello (256)
   }
   #endif // SCOPE_VIDEO_DEBUG_USB_ON
@@ -689,20 +860,26 @@ static void scopeVideoTask(void *param) {
 }
 
 // EN: Mutex of the panel in fixed memory (about 80 bytes): it never fails, so no NULL handle reaches xSemaphoreTake().
-//     Stack of the task from the heap on purpose: on the C5 the heap includes also the LP SRAM (16 KB), that the
-//     allocator can use for stacks, while a fixed array always takes main SRAM, the one the Wi-Fi needs. If the task
-//     cannot be created, scopeVideoService() tries again once per second.
+//     Prefer LP SRAM for the video stack on C5, leaving main SRAM available to Wi-Fi RX.
+//     If the task cannot be created, scopeVideoService() tries again once per second.
 // IT: Mutex del pannello in memoria fissa (circa 80 byte): non fallisce mai, quindi a xSemaphoreTake() non arriva mai
-//     un handle NULL. Stack del task dallo heap apposta: sul C5 lo heap comprende anche la LP SRAM (16 KB), che
-//     l'allocatore puo' usare per gli stack, mentre un array fisso prende sempre SRAM principale, quella che serve al
-//     Wi-Fi. Se il task non si puo' creare, scopeVideoService() riprova una volta al secondo.
+//     un handle NULL. Sul C5 preferisci la LP SRAM per lo stack video, lasciando la SRAM principale alla RX Wi-Fi.
+//     Se il task non si puo' creare, scopeVideoService() riprova una volta al secondo.
 static StaticSemaphore_t g_panelMutexMem;
 static bool              g_videoTaskOn = false;
 static uint32_t          g_videoTaskTryMs = 0;
 
 static void videoTaskStart() {
   g_videoTaskTryMs = millis();
-  g_videoTaskOn = (xTaskCreate(scopeVideoTask, "scopeVideo", 6144, NULL, SCOPE_VIDEO_TASK_PRIO, NULL) == pdPASS);
+  constexpr uint32_t stackSize = 6144;
+  #if CONFIG_IDF_TARGET_ESP32C5 && CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP
+  if (xTaskCreateWithCaps(scopeVideoTask, "scopeVideo", stackSize, NULL, SCOPE_VIDEO_TASK_PRIO, NULL,
+                          MALLOC_CAP_RTCRAM | MALLOC_CAP_8BIT) == pdPASS) {
+    g_videoTaskOn = true;
+    return;
+  }
+  #endif
+  g_videoTaskOn = (xTaskCreate(scopeVideoTask, "scopeVideo", stackSize, NULL, SCOPE_VIDEO_TASK_PRIO, NULL) == pdPASS);
 }
 
 void scopeVideoBegin(LGFX *display) {

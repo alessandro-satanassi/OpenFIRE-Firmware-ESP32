@@ -40,42 +40,6 @@ typedef void (*ScopeDecIdleFn)(void);
 // IT: Tabelle (Huffman, AC veloce, colore, clamp, cerchio). Una volta all'accensione.
 void scopeDecInit();
 
-// EN: Decodes the slice sy (0-14) with quality q (1-100) into work (240x16 RGB565, display order).
-//     data: len bytes followed by SCOPE_DEC_MARGIN bytes 0xFF. Returns true if the slice is valid: every MCU complete
-//     and no bit read beyond the data. A false slice must not be copied into the frame.
-// IT: Decodifica la fascia sy (0-14) con qualita' q (1-100) in work (240x16 RGB565, ordine del display).
-//     data: len byte seguiti da SCOPE_DEC_MARGIN byte 0xFF. Torna true se la fascia e' valida: tutti gli MCU completi
-//     e nessun bit letto oltre i dati. Una fascia false non va copiata nel frame.
-bool scopeDecSlice(const uint8_t *data, uint16_t len, uint8_t sy, uint8_t q, uint16_t *work, ScopeDecIdleFn idle);
-
-// EN: The frame is kept as 15 separate blocks of 240x16 pixels, one per slice (no need of 115 KB in one piece).
-//     Copies into the block of slice sy only the pixels written by the decoder (circle and coded MCU).
-// IT: Il frame si tiene in 15 blocchi separati da 240x16 pixel, uno per fascia (non servono 115 KB in un pezzo solo).
-//     Copia nel blocco della fascia sy solo i pixel scritti dal decoder (cerchio e MCU codificati).
-void scopeDecCopySlice(const uint16_t *work, uint8_t sy, uint16_t *block);
-
-// EN: Black on the written pixels of the block of slice sy (slice missing for too long).
-// IT: Nero sui pixel scritti del blocco della fascia sy (fascia mancante da troppo tempo).
-void scopeDecBlackSlice(uint8_t sy, uint16_t *block);
-
-// ===================================================================================
-// ROLL ROTATION / ROTAZIONE ROLL
-// ===================================================================================
-// EN: Window of the output slice sy on the display: only as wide as the visible circle in those 16 rows.
-// IT: Finestra della fascia di uscita sy sul display: larga solo quanto il cerchio visibile in quelle 16 righe.
-uint16_t scopeRotWindowX(uint8_t sy);
-uint16_t scopeRotWindowW(uint8_t sy);
-
-// EN: cos and sin in 16.16 of the rotation of the image on the display, angle in degrees, positive = clockwise.
-// IT: cos e sin in 16.16 della rotazione dell'immagine sul display, angolo in gradi, positivo = orario.
-void scopeRotAngle(int angle_deg, int32_t *c, int32_t *s);
-
-// EN: Nearest-neighbour rotation around (119.5, 119.5) of the frame (rows[y] = row y of the frame) into the
-//     output slice sy (scopeRotWindowW(sy) x 16 pixels, black outside the visible circle).
-// IT: Rotazione nearest-neighbour attorno a (119,5; 119,5) del frame (rows[y] = riga y del frame) nella fascia
-//     di uscita sy (scopeRotWindowW(sy) x 16 pixel, nero fuori dal cerchio visibile).
-void scopeRotSlice(const uint16_t *const *rows, uint8_t sy, int32_t c, int32_t s, uint16_t *out);
-
 // ===================================================================================
 // FRAME IN YCbCr / FRAME IN YCbCr
 // ===================================================================================
@@ -103,10 +67,8 @@ uint16_t scopeDecMcuCount();
 //     fascia e colonna. Un MCU non codificato punta a un MCU nero, mai scritto. Una volta, dopo l'allocazione dei pezzi.
 void scopeDecMcuTable(uint8_t *const *piece, const uint8_t *count, uint8_t nPiece, uint8_t **mcu);
 
-// EN: As scopeDecSlice, but straight into the MCU of the frame in YCbCr, without colour. If not valid the slice is
-//     partly written: the caller makes it black (scopeDecBlackSliceYcc).
-// IT: Come scopeDecSlice, ma direttamente negli MCU del frame in YCbCr, senza colore. Se non valida la fascia e'
-//     scritta in parte: chi chiama la fa nera (scopeDecBlackSliceYcc).
+// EN: Decodes a slice straight into the frame MCU. If invalid, the caller blacks it out with scopeDecBlackSliceYcc().
+// IT: Decodifica una fascia direttamente negli MCU del frame. Se non valida, chi chiama la rende nera con scopeDecBlackSliceYcc().
 bool scopeDecSliceYcc(const uint8_t *data, uint16_t len, uint8_t sy, uint8_t q, uint8_t *const *mcu, ScopeDecIdleFn idle);
 
 // EN: Black slice sy of the frame (Y 0, Cb and Cr 128: RGB565 0 as in the RGB565 path).
@@ -122,8 +84,12 @@ void scopeDecBlackSliceYcc(uint8_t sy, uint8_t *const *mcu);
 uint16_t scopeRotBandX(uint8_t band);
 uint16_t scopeRotBandW(uint8_t band);
 
-// EN: As scopeRotSlice (same pixels, same three faster paths), from the YCbCr frame into the output band
-//     (scopeRotBandW(band) x 8 pixels, RGB565 in display order, black outside the visible circle).
-// IT: Come scopeRotSlice (stessi pixel, stessi tre percorsi piu' veloci), dal frame YCbCr nella fascia di uscita
-//     (scopeRotBandW(band) x 8 pixel, RGB565 in ordine del display, nero fuori dal cerchio visibile).
-void scopeRotBandYcc(const uint8_t *const *mcu, uint8_t band, int32_t c, int32_t s, uint16_t *out);
+struct ScopeRotation {
+  int32_t c, s;   // cos and sin in 16.16 / coseno e seno in 16.16
+  uint32_t recipU, recipV;
+};
+
+// EN: Prepare the transform once per angle, then rotate each output band into display-order RGB565.
+// IT: Prepara la trasformazione una volta per angolo, poi ruota ciascuna fascia in RGB565 nell'ordine del display.
+ScopeRotation scopeRotPrepare(int angle);
+void scopeRotBandYcc(const uint8_t *const *mcu, uint8_t band, const ScopeRotation &rotation, uint16_t *out);
