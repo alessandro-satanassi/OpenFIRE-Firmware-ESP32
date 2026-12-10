@@ -407,7 +407,9 @@ SCOPE_INLINE void decodeBlock(ScopeBits *b, const ScopeHuff<uint8_t> *hdc, const
       const int rs = huffDecode(b, hac);
       const int r = rs >> 4;
       s = rs & 15;
-      if (s == 0) { if (r == 15) { k += 15; continue; } break; }   // ZRL / EOB
+      // EN: ZRL must be followed by a coefficient: past index 62 the slice is corrupted.
+      // IT: ZRL deve essere seguito da un coefficiente: oltre l'indice 62 la fascia e' rovinata.
+      if (s == 0) { if (r == 15) { k += 15; if (k > 62) { b->bad = 1; break; } continue; } break; }   // ZRL / EOB
       k += r;
       if (k > 63) { b->bad = 1; break; }
       brFill(b);

@@ -206,7 +206,9 @@ void OF_Scope::Begin()
 
 void OF_Scope::SendRoll(float angle)
 {
-    if(!scope_present)
+    // EN: After SLEEP no roll: its UART edges would wake the SCOPE. At wake-up WakeScope() resyncs the roll.
+    // IT: Dopo lo SLEEP niente roll: i suoi fronti sulla UART sveglierebbero lo SCOPE. Al risveglio WakeScope() risincronizza il roll.
+    if(!scope_present || scopeSleepSent)
         return;
     // EN: The time of the last Present first, then millis(): a Present that arrives in between makes the difference
     //     only smaller, never a huge negative read without sign. A Present that arrives while the SCOPE is declared

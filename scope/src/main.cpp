@@ -438,7 +438,9 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
       if (spinning) {
         angle += 360.0f * SCOPE_LOGO_SPIN_FRAME_MS / SCOPE_LOGO_SPIN_TURN_MS;
         if (angle >= 360.0f) angle -= 360.0f;
-        drawScopeLogoTurned(angle);
+        // EN: Display off (lightgun asked it): no drawing, no SPI. When it turns on, the next frame draws the logo again.
+        // IT: Display spento (lo chiede la lightgun): niente disegno, niente SPI. Quando si riaccende, il frame dopo ridisegna il logo.
+        if (scope_display_on) drawScopeLogoTurned(angle);
       }
 
       scopePanelUnlock();
@@ -538,7 +540,7 @@ void setup() {
   // IT: UART con l'S3: aperta sullo stack di setup() cosi' scopeUartTask richiede poco stack, e risponde durante il logo.
   #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
     SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
-    scopeStartServiceTask(scopeUartTask, "scopeUart", 1536, 2);
+    scopeStartServiceTask(scopeUartTask, "scopeUart", 2048, 2);
   #endif // SCOPE_UART_TX_GPIO && SCOPE_UART_RX_GPIO
 
   // 1. HARDWARE INITIALIZATION / INIZIALIZZAZIONE HARDWARE (Video Feedback)

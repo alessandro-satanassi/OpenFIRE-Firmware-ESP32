@@ -320,7 +320,9 @@ static void scopeUsbTask(void *param) {
     int n = usb_serial_jtag_read_bytes(chunk, sizeof(chunk), pdMS_TO_TICKS(USB_READ_WAIT_MS));
     // EN: A frame cut by the PC (e.g. its program closed while writing) must not swallow the next ones.
     // IT: Una trama troncata dal PC (per esempio il suo programma chiuso mentre scriveva) non deve mangiare le successive.
-    if (n <= 0 && st != WAIT_SYNC_0 && millis() - lastRxMs >= USB_RESYNC_MS) st = WAIT_SYNC_0;
+    // EN: Checked also when bytes arrive: after a pause of USB_RESYNC_MS a new frame always starts from the sync.
+    // IT: Controllato anche quando arrivano byte: dopo una pausa di USB_RESYNC_MS una nuova trama riparte sempre dal sync.
+    if (st != WAIT_SYNC_0 && millis() - lastRxMs >= USB_RESYNC_MS) st = WAIT_SYNC_0;
     if (n > 0) {
       lastRxMs = millis();
       g_usbRxBytes = g_usbRxBytes + n;
