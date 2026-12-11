@@ -86,6 +86,9 @@ Besides the trigger, the firmware handles up to 13 buttons, all assignable in th
 * **RGB LED:** standard 4-pin RGB LEDs, for the same purpose.
 * **OLED Display:** a small 128x64 **SSD1306** I2C screen (4 pins) for the menus, the connection status and the life/ammo counters, and to guide you through calibration. It is disabled by default: enable it in the WebApp (**Gun Settings → I2C Peripherals**), as explained in the [manual](src/README.md#camera-display-and-startup-settings).
 
+**Video Scope:**
+* **OpenFIRE Scope:** a round display mounted on the gun as a sight, which shows the game magnified around where you aim, with video sent from the PC through a Scope Dongle and the OpenFIRE Scope Daemon. It needs **4 wires**: 5V, GND and two free pins of the gun for the data. Assign the two pins to **Scope UART TX** and **Scope UART RX** in **Board Layout** ([how to set it up](src/README.md#video-scope), [scope guide](../scope/README.md#english-version)).
+
 ### Resources and Assembly Guides
 Purchase links for the components and step-by-step assembly instructions are in my hardware project **[PICON-AS](https://alessandro-satanassi.github.io/OpenFIRE-PICON-AS-ESP32/)**.
 
@@ -115,7 +118,7 @@ The recommended way to install or update the firmware. Nothing to install: it ru
 
 **[LAUNCH OPENFIRE ESP32 WEB FLASHER](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebFlasher/?lang=en)**
 
-Choose **Lightgun**, your board and its exact variant, then **Base Update** to keep your settings or **Clean Install** to erase everything (recommended for a new board or when coming from 6.2.1).
+Choose **Lightgun**, your board and its exact variant, then **Base Update** to keep your settings or **Clean Install** to erase everything (recommended for a new board, or when the board ran other firmware before).
 
 <a id="board-variant"></a>
 
@@ -141,7 +144,7 @@ The fastest way, with nothing else to install. Packages are available for **Wind
 > * **Normal update:** writes the firmware and keeps the saved settings and calibrations. Press **Enter** in the script.
 > * **Clean installation:** erases the whole flash, then writes the **same firmware**. Type **1** in the script. **All settings and calibrations are deleted**; defaults are created at the first start.
 >
-> Coming from 6.2.1, a clean installation is recommended. Note your settings first, then configure and calibrate again.
+> Before a clean installation, note your settings: afterwards, configure and calibrate the gun again.
 
 ### Method 2: Manual Installation
 With **esptool** or a graphical tool such as **NodeMCU PyFlasher**, write the single `.bin` file from the Releases page at address `0x0`. For a clean installation with esptool 5.x add `--erase-all` to `write-flash`; leave it out for a normal update. Installation always goes through the board's USB port, not over Wi-Fi or the wireless dongle.
@@ -150,7 +153,7 @@ With **esptool** or a graphical tool such as **NodeMCU PyFlasher**, write the si
 
 ### Troubleshooting
 
-* **Entering update mode:** on a gun running 7.0.0 or later, hold **Trigger + A while switching on, for about 2 seconds**; the OLED, if fitted, shows **Ready for firmware update**. Connect the gun's own USB OTG port, not the dongle. If the gun is running normally, the Web Flasher can also restart it into update mode by itself: the port disappears and comes back, so wait, start again and select the new port. For a first installation, older firmware or a recovery, use the board's **BOOT/RESET** buttons. The board's BOOT button is not the gun's B button.
+* **Entering update mode:** on a gun that already runs this firmware, hold **Trigger + A while switching on, for about 2 seconds**; the OLED, if fitted, shows **Ready for firmware update**. Connect the gun's own USB OTG port, not the dongle. If the gun is running normally, the Web Flasher can also restart it into update mode by itself: the port disappears and comes back, so wait, start again and select the new port. For a first installation, older firmware or a recovery, use the board's **BOOT/RESET** buttons. The board's BOOT button is not the gun's B button.
 * **Antivirus false positive (Windows):** the script uses Espressif's original `esptool.exe`, which some antivirus programs may block or flag. Download the package from the official Releases page and check its origin before allowing it to run; do not disable your antivirus globally.
 * **After the installation:** open the **[OpenFIRE ESP32 WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=en)**, or use the offline WebApp described below.
 
@@ -205,6 +208,7 @@ When the gun runs on battery and plays through the dongle, it goes into standby 
 * **Pull the trigger** to resume: the gun reconnects to the same dongle and this pull is not sent as a shot.
 * If the dongle no longer answers (for example the computer was switched off), the gun restarts as at power-on.
 * **Transmit power:** with **View > Show Unsafe Settings**, **Gun Settings → Input / Output → Wireless transmit power:** sets the power with which the gun transmits to the dongle and the pedal, from 2 to 20 dBm (default **16.5 dBm**). Lower saves battery but reduces the range. It takes effect at the next start.
+* **Video scope:** if fitted, it switches off its display and radio with the gun and wakes up with it.
 * Details in the [operating manual](src/README.md#camera-display-and-startup-settings).
 
 ---
@@ -325,6 +329,9 @@ Oltre al grilletto il firmware gestisce fino a 13 pulsanti, tutti assegnabili ne
 * **LED RGB:** classici LED RGB a 4 pin, per lo stesso scopo.
 * **Display OLED:** un piccolo schermo I2C **SSD1306** da 128x64 (4 pin) per i menu, lo stato della connessione e i contatori di vite/munizioni, e per guidarti nella calibrazione. È disattivato per impostazione predefinita: attivalo nella WebApp (**Impostazioni Gun → Periferiche I2C**), come spiegato nel [manuale](src/README.md#telecamera-display-e-impostazioni-di-avvio).
 
+**Mirino Video:**
+* **OpenFIRE Scope:** un display rotondo montato sulla pistola come mirino, che mostra il gioco ingrandito intorno al punto in cui miri, con il video inviato dal PC tramite uno Scope Dongle e l'OpenFIRE Scope Daemon. Servono **4 fili**: 5V, GND e due pin liberi della pistola per i dati. Assegna i due pin a **UART TX SCOPE** e **UART RX SCOPE** in **Layout Scheda** ([come configurarlo](src/README.md#mirino-video), [guida dello scope](../scope/README.md#versione-italiana)).
+
 ### Risorse e Guide all'Assemblaggio
 Link per l'acquisto dei componenti e istruzioni di montaggio passo per passo sono nel mio progetto hardware **[PICON-AS](https://alessandro-satanassi.github.io/OpenFIRE-PICON-AS-ESP32/)**.
 
@@ -354,7 +361,7 @@ Il modo consigliato per installare o aggiornare il firmware. Niente da installar
 
 **[AVVIA OPENFIRE ESP32 WEB FLASHER](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebFlasher/?lang=it)**
 
-Scegli **Lightgun**, la tua scheda e la sua variante esatta, poi **Aggiornamento Base** per conservare le impostazioni oppure **Installazione Pulita** per cancellare tutto (consigliata per una scheda nuova o passando dalla 6.2.1).
+Scegli **Lightgun**, la tua scheda e la sua variante esatta, poi **Aggiornamento Base** per conservare le impostazioni oppure **Installazione Pulita** per cancellare tutto (consigliata per una scheda nuova, o quando la scheda aveva prima un altro firmware).
 
 <a id="variante-scheda"></a>
 
@@ -380,7 +387,7 @@ Il metodo più veloce, senza nient'altro da installare. I pacchetti sono disponi
 > * **Aggiornamento normale:** scrive il firmware e conserva impostazioni e calibrazioni salvate. Premi **Invio** nello script.
 > * **Installazione pulita:** cancella tutta la flash, poi scrive lo **stesso firmware**. Digita **1** nello script. **Tutte le impostazioni e calibrazioni vengono eliminate**; i valori predefiniti vengono creati al primo avvio.
 >
-> Passando dalla 6.2.1 è consigliata l'installazione pulita. Annota prima le impostazioni, poi configura e calibra di nuovo.
+> Prima di un'installazione pulita annota le impostazioni: dopo, configura e calibra di nuovo la pistola.
 
 ### Metodo 2: Installazione Manuale
 Con **esptool** o un programma grafico come **NodeMCU PyFlasher**, scrivi il singolo file `.bin` della pagina Releases all'indirizzo `0x0`. Per un'installazione pulita con esptool 5.x aggiungi `--erase-all` a `write-flash`; omettilo per un aggiornamento normale. L'installazione passa sempre dalla porta USB della scheda, non dal Wi-Fi o dal dongle wireless.
@@ -389,7 +396,7 @@ Con **esptool** o un programma grafico come **NodeMCU PyFlasher**, scrivi il sin
 
 ### Risoluzione dei Problemi (Troubleshooting)
 
-* **Ingresso in modalità aggiornamento:** su una pistola con la 7.0.0 o successiva tieni premuti **Grilletto + A all'accensione per circa 2 secondi**; l'OLED, se presente, mostra **Ready for firmware update**. Collega la porta USB OTG della pistola, non il dongle. Se la pistola è in funzionamento normale, il Web Flasher può anche riavviarla da solo in modalità aggiornamento: la porta scompare e ricompare, quindi attendi, ricomincia e seleziona la nuova porta. Per la prima installazione, firmware precedenti o un recupero, usa i pulsanti **BOOT/RESET** della scheda. Il BOOT della scheda non è il pulsante B della pistola.
+* **Ingresso in modalità aggiornamento:** su una pistola che ha già questo firmware tieni premuti **Grilletto + A all'accensione per circa 2 secondi**; l'OLED, se presente, mostra **Ready for firmware update**. Collega la porta USB OTG della pistola, non il dongle. Se la pistola è in funzionamento normale, il Web Flasher può anche riavviarla da solo in modalità aggiornamento: la porta scompare e ricompare, quindi attendi, ricomincia e seleziona la nuova porta. Per la prima installazione, firmware precedenti o un recupero, usa i pulsanti **BOOT/RESET** della scheda. Il BOOT della scheda non è il pulsante B della pistola.
 * **Falso positivo dell'antivirus (Windows):** lo script usa l'`esptool.exe` originale di Espressif, che alcuni antivirus possono bloccare o segnalare. Scarica il pacchetto dalla pagina Releases ufficiale e verificane la provenienza prima di consentirne l'esecuzione; non disattivare l'antivirus globalmente.
 * **Dopo l'installazione:** apri la **[WebApp OpenFIRE ESP32](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it)**, oppure usa la WebApp offline descritta sotto.
 
@@ -444,6 +451,7 @@ Quando la pistola funziona a batteria e gioca tramite il dongle, entra in standb
 * **Premi il grilletto** per riprendere: la pistola si ricollega allo stesso dongle e questa pressione non viene inviata come sparo.
 * Se il dongle non risponde più (per esempio il computer è stato spento), la pistola riparte come all'accensione.
 * **Potenza di trasmissione:** con **Visualizza > Mostra Impostazioni Non Sicure**, **Impostazioni Gun → Input / Output → Potenza di trasmissione wireless:** imposta la potenza con cui la pistola trasmette al dongle e al pedale, da 2 a 20 dBm (predefinito **16,5 dBm**). Più bassa consuma meno batteria ma riduce la portata. Vale dal prossimo avvio.
+* **Mirino video:** se presente, spegne display e radio insieme alla pistola e si risveglia con lei.
 * Dettagli nel [manuale operativo](src/README.md#telecamera-display-e-impostazioni-di-avvio).
 
 ---

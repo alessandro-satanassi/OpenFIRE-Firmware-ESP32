@@ -8,7 +8,7 @@
 
 # OpenFIRE - The Enclosed Instruction Book!
 
-*... adapted for ESP32 7.1.2 from the original [OpenFIRE](https://github.com/TeamOpenFIRE/OpenFIRE-Firmware/blob/OpenFIRE-dev/OpenFIREmain/README.md) project repository.*
+*... adapted for ESP32 from the original [OpenFIRE](https://github.com/TeamOpenFIRE/OpenFIRE-Firmware/blob/OpenFIRE-dev/OpenFIREmain/README.md) project repository.*
 
 This manual takes you from a freshly flashed gun to your first game: placing the IR emitters, configuring the gun, calibrating it, and everything you can do from the gun itself while playing.
 
@@ -20,6 +20,7 @@ This manual takes you from a freshly flashed gun to your first game: placing the
    - [Saving the pin layout to a file](#saving-the-pin-layout-to-a-file)
    - [Special boot modes](#special-boot-modes)
    - [Camera, display and startup settings](#camera-display-and-startup-settings)
+   - [Video scope](#video-scope)
  - [First-time Setup](#first-time-setup)
  - [Operations Manual](#operations-manual)
    - [Your First Game](#your-first-game)
@@ -138,13 +139,13 @@ With **Use Custom Pins** ticked, **User Layouts → Export Custom Layout...** in
 
 A file that cannot be used is refused and nothing is changed: **Board Doesn't Match** usually means it was made for another board, **File Read Error** that it is damaged or incomplete.
 
-**Coming from 6.2.1:** version 7.0.0 stores layouts in a new file format, so layout files exported with 6.2.1 cannot be imported (**File Read Error**). Note your pins before updating, set them again in **Board Layout**, then export a new file.
+Layout files exported from the original OpenFIRE firmware use a different format and cannot be imported (**File Read Error**): set the pins again in **Board Layout**, then export a new file.
 
 <a id="special-boot-modes"></a>
 
 ### Special boot modes
 
-Hold the buttons **before switching on or resetting** the gun and keep them pressed for about **2 seconds**, until the mode starts. These shortcuts need a gun already running firmware 7.0.0 or later, with its buttons mapped and working.
+Hold the buttons **before switching on or resetting** the gun and keep them pressed for about **2 seconds**, until the mode starts. These shortcuts need a gun already running this firmware, with its buttons mapped and working.
 
 | Buttons held at startup | Result |
 | --- | --- |
@@ -156,7 +157,7 @@ If both combinations are held, the firmware update takes priority. **A and B are
 
 You do not always need the shortcut: on a gun running normally, the Web Flasher can switch it to update mode by itself, and so can **Restart Microcontroller in Firmware Update Mode** in the WebApp's *Gun Tests* tab. After this restart the serial port changes: start the installation again and choose the new port. The firmware cannot be installed through the wireless dongle or over Wi-Fi.
 
-When installing, choose the file for your **board and its flash/PSRAM variant**; the camera does not matter. **Base Update** keeps your settings, **Clean Install** erases all settings and calibrations and writes the same firmware. Coming from 6.2.1, a clean installation is recommended: note your settings first, then configure and calibrate again.
+When installing, choose the file for your **board and its flash/PSRAM variant**; the camera does not matter. **Base Update** keeps your settings, **Clean Install** erases all settings and calibrations and writes the same firmware. When the board ran other firmware before, a clean installation is recommended: note your settings first, then configure and calibrate again.
 
 ### Camera, display and startup settings
 
@@ -175,6 +176,17 @@ When installing, choose the file for your **board and its flash/PSRAM variant**;
   - **Waking up:** **pull the trigger**. The gun reconnects to the same dongle in a moment, and this pull is not sent to the game as a shot. Other buttons and the wireless pedal do not wake it. If the dongle no longer answers (computer switched off, dongle unplugged or restarted), the gun restarts as at power-on and searches for it again.
 
 - **Wireless transmit power** (**Gun Settings → Input / Output → Wireless transmit power:**, shown only with **View > Show Unsafe Settings**): the power with which the gun transmits to the dongle and the pedal in wireless mode. Choose one of the levels the ESP32-S3 radio really uses: 2, 5, 7, 8.5, 11, 13, 14, 15, **16.5** (default), 18 or 20 dBm. Lower uses less battery but reduces the range; higher increases the range. Save, then restart the gun: it takes effect at the next start. On battery it is also the power of the **OpenFIRE_Config** network, which uses the same radio.
+
+<a id="video-scope"></a>
+
+### Video scope
+
+The **OpenFIRE Scope** is an optional round display mounted on the gun as a sight: it shows the game magnified around where you aim. The video comes from the PC through a **Scope Dongle** and the **OpenFIRE Scope Daemon**; the gun only gives the scope its player number and how much you tilt the gun, so the image stays upright. Building the scope and its dongle is explained in the [scope guide](../../scope/README.md#english-version).
+
+1. **Wiring:** connect the scope to the gun with 4 wires: **5V** to 5V, **GND** to GND, the scope's **GPIO 10** (TX) to a free pin of the gun, and the scope's **GPIO 9** (RX) to another free pin. TX goes to RX and RX goes to TX.
+2. **Pins:** in **Board Layout**, assign **Scope UART RX** to the pin wired to the scope's GPIO 10, and **Scope UART TX** to the pin wired to the scope's GPIO 9. Save and restart the gun.
+3. **Use:** the scope works with the gun both on the USB cable and through the dongle. It shows the same player number as the gun (`P1`–`P4`, see [Multiple Guns and Multiplayer](#multiple-guns-and-multiplayer)), switches off its display when you switch off the gun's display, and goes to sleep and wakes up with the gun's standby.
+4. **Video:** plug a Scope Dongle into the computer, then download the OpenFIRE Scope Daemon and run it: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## First-time Setup
 After a new installation, or a clean installation, the gun has no calibration yet: it waits for the first one and does not move the pointer; the board's RGB LED, if present, blinks orange.
@@ -313,7 +325,7 @@ After the last target the window switches to aim verification: aim around the sc
 <a id="tolerant-calibration"></a>
 **Tolerant calibration**
 
-If you cannot step back far enough and the shots at the edges keep being refused, tick **Tolerant calibration** below the *Calibrate Profile* buttons before you start. It is off every time the WebApp opens, so the standard calibration stays the default. It needs the 7.1.1 lightgun firmware or later: with an older firmware the calibration stays standard.
+If you cannot step back far enough and the shots at the edges keep being refused, tick **Tolerant calibration** below the *Calibrate Profile* buttons before you start. It is off every time the WebApp opens, so the standard calibration stays the default.
 
 - **What it accepts:** the two shots at the centre still need all four emitters. At the four edges two emitters in view are enough (usually the two on the side you are aiming at), and at the corners even fewer. The emitters out of view are rebuilt from the last complete shape seen.
 - **Crosshair colour:** at the edges, with fewer than two emitters seen the crosshair turns red; otherwise its colour shows the signal strength, as in the standard calibration (a very weak emitter can turn it red too). At a corner with fewer than two emitters it turns grey instead: you can still shoot and go on, but that corner is not used in the calculation.
@@ -362,7 +374,7 @@ The Simple Pause Menu has the same options. The state is kept when you save and 
 Calibrations, profile settings and gun options such as pin mapping and rumble strength are saved in the gun's memory with Start + Select in Hotkey pause mode, with Save Settings in the Simple Pause Menu, or by saving in the WebApp and waiting for the confirmation. The profile selected when you save becomes the one used at the next start; gun settings (pins, force feedback, etc.) apply to *all profiles*. In the WebApp and the desktop App, **Save and Send Settings** pulses while there are unsaved changes.
 
 #### Test Mode
-The WebApp's *Gun Tests* tab shows the inputs live while the gun is connected. A box turns red while its button is pressed, and the **Analog Stick** box shows where the stick points. The **Switch** row shows the Rumble, Solenoid and Autofire switches: green when the switch is on, grey when it is off, dashed when no pin is assigned to it. Buttons and switches follow the **NC** setting, so a normally closed contact looks the same as a normally open one. The switch state needs lightgun firmware 7.1.0 or later: with an older firmware the switches appear dashed and their tooltip asks you to update. When a TMP36 is fitted, the temperature is shown next to the switches.
+The WebApp's *Gun Tests* tab shows the inputs live while the gun is connected. A box turns red while its button is pressed, and the **Analog Stick** box shows where the stick points. The **Switch** row shows the Rumble, Solenoid and Autofire switches: green when the switch is on, grey when it is off, dashed when no pin is assigned to it. Buttons and switches follow the **NC** setting, so a normally closed contact looks the same as a normally open one. When a TMP36 is fitted, the temperature is shown next to the switches.
 
 The IR camera test shows the IR points as the camera sees them. Open it from the WebApp's *Gun Tests* tab with **Open IR Camera Tester...**. Use it to align the camera while building the gun, to check that all four emitters are tracked and to find reflections. The test uses the settings stored in the gun, so save any change to the IR layout or the sensitivity before opening it; the shape joining the points (a rectangle for Square, a diamond for Diamond) follows the layout of the current profile.
 
@@ -377,7 +389,7 @@ The grey crosshair shows where the gun is aiming and the red circle marks the ce
   <img src="../docs/img/webapp_ir_test.png" alt="IR camera test in the WebApp: three emitters seen, with circles of different size and brightness, and one emitter not seen, marked with a red X" width="70%">
 </p>
 
-The aim test checks the aim, the buttons and the recoil together, on a fullscreen grid with nine targets (centre, edge midpoints and corners). Open it from the *Gun Tests* tab with **Open Aim Test...**, next to the IR camera tester, in the WebApp or in the desktop App. Like the IR camera test, the aim uses the settings stored in the gun, while the solenoid and the rumble follow the App's toggles, unsaved changes included. The red crosshair follows where the gun aims with the calibration of the current profile: it turns orange when the camera sees only two or three emitters and the aim is estimated, and it dims with *IR emitters not seen* or *Aim unavailable* when the aim cannot be used, for example right after the emitters were out of view. **OFF-SCREEN** appears when the gun points outside the screen. The trigger flashes the crosshair, leaves a hit mark that fades in two seconds (only while the aim is valid) and fires the solenoid, or the rumble, if enabled, when the solenoid is disabled; the other buttons show their name around the crosshair. **H** hides the key line, **F** turns the recoil off and on, and **Esc** closes the test. The buttons and *Aim unavailable* need lightgun firmware 7.1.2 or later.
+The aim test checks the aim, the buttons and the recoil together, on a fullscreen grid with nine targets (centre, edge midpoints and corners). Open it from the *Gun Tests* tab with **Open Aim Test...**, next to the IR camera tester, in the WebApp or in the desktop App. Like the IR camera test, the aim uses the settings stored in the gun, while the solenoid and the rumble follow the App's toggles, unsaved changes included. The red crosshair follows where the gun aims with the calibration of the current profile: it turns orange when the camera sees only two or three emitters and the aim is estimated, and it dims with *IR emitters not seen* or *Aim unavailable* when the aim cannot be used, for example right after the emitters were out of view. **OFF-SCREEN** appears when the gun points outside the screen. The trigger flashes the crosshair, leaves a hit mark that fades in two seconds (only while the aim is valid) and fires the solenoid, or the rumble, if enabled, when the solenoid is disabled; the other buttons show their name around the crosshair. **H** hides the key line, **F** turns the recoil off and on, and **Esc** closes the test.
 
 ## Common Problems
 
@@ -395,7 +407,9 @@ The aim test checks the aim, the buttons and the recoil together, on a fullscree
 - **The temperature reading is far too high** (for example about 90 °C at room temperature): give the TMP36 its own ground wire to the board, not shared with the camera ([wiring tip](../README.md#optional-modules)).
 - **The wireless connection drops or has a short range:** keep a small clear area around the antenna of the gun's board, with no wires over or right next to it and no metal covering it ([antenna tip](../README.md#mandatory-components-essentials)); the same applies to a home-made dongle or pedal. Also use solenoid power wires of at least 24 AWG, as thinner wires can cause disconnections.
 - **A button always reads as pressed, or a switch works the other way round:** it probably has a normally closed (NC) contact. Tick **NC** next to its pin; see [Normally closed (NC) inputs](#normally-closed-nc-inputs). The **Gun Tests** tab shows each input as the gun reads it.
-- **Importing a layout file gives "File Read Error" or "Board Doesn't Match":** the file is damaged, was exported with 6.2.1, or was made for another board. Set the pins again and export a new file; see [Saving the pin layout to a file](#saving-the-pin-layout-to-a-file).
+- **Importing a layout file gives "File Read Error" or "Board Doesn't Match":** the file is damaged, was exported from the original OpenFIRE firmware, or was made for another board. Set the pins again and export a new file; see [Saving the pin layout to a file](#saving-the-pin-layout-to-a-file).
+- **The video scope stays on `WAIT`:** it is not receiving its player number from the gun. Check that TX and RX are crossed, that GND is connected and that **Scope UART RX** and **Scope UART TX** are assigned to the right pins in **Board Layout**; see [Video scope](#video-scope).
+- **The video scope shows `NO SIGNAL`:** it is paired but the daemon sends no video. On Windows, tick **Screen capture on** in the menu of the daemon's icon, or let the capture start by itself in **Settings > Screen capture**; on Linux and macOS only games that send their video to the daemon are shown.
 
 Some behaviours are limits of the system rather than faults: see [Known Limitations](#known-limitations).
 
@@ -405,7 +419,7 @@ Some behaviours are limits of the system rather than faults: see [Known Limitati
 - Up to four guns can play together; each gun playing wirelessly needs its own dongle, and the wireless pedal works only with a gun playing through the dongle.
 - The firmware is installed through each device's own USB port, not through the dongle or over Wi-Fi.
 - While the gun runs the offline WebApp (B held at startup), its USB serial port, and therefore MAMEHOOKER on that port, is not available until a normal restart.
-- Configuration Apps for firmware older than 7.0.0, including those of the original OpenFIRE project, do not work with this firmware; use the WebApp or the compatible desktop App (see [Board Configuration](#board-configuration)).
+- The configuration Apps of the original OpenFIRE project do not work with this firmware; use the WebApp or the compatible desktop App (see [Board Configuration](#board-configuration)).
 
 <a id="technical-details--assorted-errata"></a>
 
@@ -426,7 +440,7 @@ To play with several guns on the same computer, assign each one a different play
 2. Choose the player with the **P1**–**P4** buttons: **P1** for the first gun, **P2** for the second, and so on. After a clean installation every gun is **P1**. **Advanced View** lets you enter a custom Product ID and name instead.
 3. Save and restart the gun.
 
-The player number also sets the Start and Select keys (P1: 1 and 5, P2: 2 and 6, P3: 3 and 7, P4: 4 and 8; a custom ID keeps the P1 keys), appears on the OLED displays and on the pedal LEDs, and is the number to use for the MAMEHOOKER COM port (COM1 for P1, COM2 for P2, etc.).
+The player number also sets the Start and Select keys (P1: 1 and 5, P2: 2 and 6, P3: 3 and 7, P4: 4 and 8; a custom ID keeps the P1 keys), appears on the OLED displays, on the pedal LEDs and on the video scope, and is the number to use for the MAMEHOOKER COM port (COM1 for P1, COM2 for P2, etc.).
 
 **Wireless play with several guns:** up to four guns can play wirelessly, each with **its own dongle** and, if you like, its own wireless pedal; each dongle pairs with one gun only. It does not matter which dongle a gun pairs with: the dongle takes on the identity of the gun (name, player number and USB serial number), so the computer always sees P1 as P1. Pairing and radio channels are automatic; there is nothing to set.
 
@@ -449,7 +463,7 @@ For technical support and to join the discussion, see the [Community & Support s
 
 # OpenFIRE - Il Manuale di utilizzo!
 
-*... adattato per ESP32 7.1.2 dal progetto originale [OpenFIRE](https://github.com/TeamOpenFIRE/OpenFIRE-Firmware/blob/OpenFIRE-dev/OpenFIREmain/README.md).*
+*... adattato per ESP32 dal progetto originale [OpenFIRE](https://github.com/TeamOpenFIRE/OpenFIRE-Firmware/blob/OpenFIRE-dev/OpenFIREmain/README.md).*
 
 Questo manuale ti accompagna da una pistola con il firmware appena installato alla prima partita: posizionamento degli emettitori IR, configurazione, calibrazione e tutto quello che puoi fare dalla pistola mentre giochi.
 
@@ -461,6 +475,7 @@ Questo manuale ti accompagna da una pistola con il firmware appena installato al
    - [Salvare il layout dei pin in un file](#salvare-il-layout-dei-pin-in-un-file)
    - [Modalità speciali all'avvio](#modalita-speciali-allavvio)
    - [Telecamera, display e impostazioni di avvio](#telecamera-display-e-impostazioni-di-avvio)
+   - [Mirino video](#mirino-video)
  - [Prima Configurazione](#prima-configurazione-italiano)
  - [Manuale Operativo](#manuale-operativo-italiano)
    - [La prima partita](#la-prima-partita)
@@ -584,13 +599,13 @@ Con **Usa pin personalizzati** spuntato, **Layout Utente → Esporta layout pers
 
 Un file che non si può usare viene rifiutato e non viene cambiato nulla: **La scheda non corrisponde** di solito indica un file creato per un'altra scheda, **Errore di lettura del file** un file danneggiato o incompleto.
 
-**Se arrivi dalla 6.2.1:** la versione 7.0.0 salva i layout in un nuovo formato di file, quindi i file di layout esportati con la 6.2.1 non si possono importare (**Errore di lettura del file**). Annota i pin prima dell'aggiornamento, reimpostali in **Layout Scheda**, poi esporta un nuovo file.
+I file di layout esportati dal firmware OpenFIRE originale usano un formato diverso e non si possono importare (**Errore di lettura del file**): reimposta i pin in **Layout Scheda**, poi esporta un nuovo file.
 
 <a id="modalita-speciali-allavvio"></a>
 
 ### Modalità speciali all'avvio
 
-Tieni premuti i pulsanti **prima di accendere o riavviare** la pistola e mantienili per circa **2 secondi**, finché la modalità non parte. Queste scorciatoie richiedono una pistola che esegue già il firmware 7.0.0 o successivo, con i pulsanti mappati e funzionanti.
+Tieni premuti i pulsanti **prima di accendere o riavviare** la pistola e mantienili per circa **2 secondi**, finché la modalità non parte. Queste scorciatoie richiedono una pistola che esegue già questo firmware, con i pulsanti mappati e funzionanti.
 
 | Pulsanti tenuti premuti all'avvio | Risultato |
 | --- | --- |
@@ -602,7 +617,7 @@ Se tieni premute entrambe le combinazioni, ha la precedenza l'aggiornamento del 
 
 La scorciatoia non serve sempre: su una pistola in funzionamento normale il Web Flasher può portarla da solo in modalità aggiornamento, e lo stesso fa **Riavvia il microcontrollore in modalità aggiornamento firmware** nella scheda *Gun Tests* della WebApp. Dopo questo riavvio la porta seriale cambia: avvia di nuovo l'installazione e scegli la nuova porta. Il firmware non si può installare attraverso il dongle wireless o via Wi-Fi.
 
-Per l'installazione scegli il file della tua **scheda e della sua variante flash/PSRAM**; la telecamera non conta. **Aggiornamento Base** conserva le impostazioni, **Installazione Pulita** cancella tutte le impostazioni e calibrazioni e scrive lo stesso firmware. Passando dalla 6.2.1 è consigliata un'installazione pulita: annota prima le impostazioni, poi configura e calibra di nuovo.
+Per l'installazione scegli il file della tua **scheda e della sua variante flash/PSRAM**; la telecamera non conta. **Aggiornamento Base** conserva le impostazioni, **Installazione Pulita** cancella tutte le impostazioni e calibrazioni e scrive lo stesso firmware. Se sulla scheda c'era prima un altro firmware, è consigliata un'installazione pulita: annota prima le impostazioni, poi configura e calibra di nuovo.
 
 ### Telecamera, display e impostazioni di avvio
 
@@ -621,6 +636,17 @@ Per l'installazione scegli il file della tua **scheda e della sua variante flash
   - **Risveglio:** **premi il grilletto**. La pistola si ricollega in un attimo allo stesso dongle, e questa pressione non arriva al gioco come sparo. Gli altri pulsanti e il pedale wireless non la risvegliano. Se il dongle non risponde più (computer spento, dongle scollegato o riavviato), la pistola riparte come all'accensione e lo cerca di nuovo.
 
 - **Potenza di trasmissione wireless** (**Impostazioni Gun → Input / Output → Potenza di trasmissione wireless:**, visibile solo con **Visualizza > Mostra Impostazioni Non Sicure**): la potenza con cui la pistola trasmette al dongle e al pedale in modalità wireless. Scegli uno dei livelli che la radio dell'ESP32-S3 usa davvero: 2, 5, 7, 8,5, 11, 13, 14, 15, **16,5** (predefinito), 18 o 20 dBm. Più bassa consuma meno batteria ma riduce la portata; più alta aumenta la portata. Salva, poi riavvia la pistola: vale dal prossimo avvio. A batteria è anche la potenza della rete **OpenFIRE_Config**, che usa la stessa radio.
+
+<a id="mirino-video"></a>
+
+### Mirino video
+
+L'**OpenFIRE Scope** è un display rotondo facoltativo montato sulla pistola come mirino: mostra il gioco ingrandito intorno al punto in cui miri. Il video arriva dal PC tramite uno **Scope Dongle** e l'**OpenFIRE Scope Daemon**; la pistola dà al mirino solo il numero di giocatore e quanto inclini la pistola, così l'immagine resta dritta. Come costruire lo scope e il suo dongle è spiegato nella [guida dello scope](../../scope/README.md#versione-italiana).
+
+1. **Collegamento:** collega lo scope alla pistola con 4 fili: **5V** a 5V, **GND** a GND, il **GPIO 10** (TX) dello scope a un pin libero della pistola e il **GPIO 9** (RX) dello scope a un altro pin libero. TX va su RX e RX va su TX.
+2. **Pin:** in **Layout Scheda**, assegna **UART RX SCOPE** al pin collegato al GPIO 10 dello scope e **UART TX SCOPE** al pin collegato al GPIO 9 dello scope. Salva e riavvia la pistola.
+3. **Uso:** lo scope funziona sia con la pistola sul cavo USB sia tramite il dongle. Mostra lo stesso numero di giocatore della pistola (`P1`–`P4`, vedi [Più pistole e multigiocatore](#modifica-dell-id-usb-per-pistole-multiple-italiano)), spegne il display quando spegni il display della pistola, e va in standby e si risveglia insieme alla pistola.
+4. **Video:** inserisci uno Scope Dongle nel computer, poi scarica l'OpenFIRE Scope Daemon ed eseguilo: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 <a id="prima-configurazione-italiano"></a>
 
@@ -773,7 +799,7 @@ Dopo l'ultimo bersaglio la finestra passa alla verifica del puntamento: mira in 
 <a id="calibrazione-tollerante-italiano"></a>
 **Calibrazione tollerante**
 
-Se non puoi allontanarti abbastanza e i tiri ai bordi continuano a essere rifiutati, prima di iniziare spunta **Calibrazione tollerante** sotto i pulsanti *Calibra profilo*. È disattivata a ogni apertura della WebApp, così la calibrazione standard resta quella predefinita. Richiede il firmware della lightgun 7.1.1 o successivo: con un firmware precedente la calibrazione resta standard.
+Se non puoi allontanarti abbastanza e i tiri ai bordi continuano a essere rifiutati, prima di iniziare spunta **Calibrazione tollerante** sotto i pulsanti *Calibra profilo*. È disattivata a ogni apertura della WebApp, così la calibrazione standard resta quella predefinita.
 
 - **Cosa accetta:** i due tiri al centro richiedono ancora tutti e quattro gli emettitori. Ai quattro bordi bastano due emettitori in vista (di solito i due dal lato a cui miri), agli angoli anche meno. Gli emettitori fuori vista vengono ricostruiti dall'ultima forma completa vista.
 - **Colore del mirino:** ai bordi, con meno di due emettitori visti il mirino diventa rosso; altrimenti il suo colore indica l'intensità del segnale, come nella calibrazione standard (anche un emettitore molto debole può renderlo rosso). In un angolo con meno di due emettitori diventa invece grigio: puoi sparare e proseguire lo stesso, ma quell'angolo non entra nel calcolo.
@@ -832,7 +858,7 @@ Calibrazioni, impostazioni dei profili e opzioni della pistola come la mappatura
 <a id="modalità-di-test-italiano"></a>
 
 #### Modalità di Test
-La scheda *Gun Tests* della WebApp mostra gli ingressi in tempo reale mentre la pistola è collegata. Un riquadro diventa rosso mentre premi il suo pulsante, e il riquadro **Stick Analogico** mostra dove punta lo stick. La riga **Switch** mostra gli interruttori Rumble, Solenoide e Autofire: verde quando l'interruttore è acceso, grigio quando è spento, tratteggiato quando non ha un pin assegnato. Pulsanti e interruttori tengono conto dell'impostazione **NC**, quindi un contatto normalmente chiuso appare come uno normalmente aperto. Lo stato degli interruttori richiede il firmware della lightgun 7.1.0 o successivo: con un firmware precedente gli interruttori appaiono tratteggiati e il loro suggerimento invita ad aggiornarlo. Se è montato un TMP36, la temperatura è mostrata accanto agli interruttori.
+La scheda *Gun Tests* della WebApp mostra gli ingressi in tempo reale mentre la pistola è collegata. Un riquadro diventa rosso mentre premi il suo pulsante, e il riquadro **Stick Analogico** mostra dove punta lo stick. La riga **Switch** mostra gli interruttori Rumble, Solenoide e Autofire: verde quando l'interruttore è acceso, grigio quando è spento, tratteggiato quando non ha un pin assegnato. Pulsanti e interruttori tengono conto dell'impostazione **NC**, quindi un contatto normalmente chiuso appare come uno normalmente aperto. Se è montato un TMP36, la temperatura è mostrata accanto agli interruttori.
 
 Il test della telecamera IR mostra i punti IR come li vede la telecamera. Aprilo dalla scheda *Gun Tests* della WebApp con **Apri Tester telecamera IR...**. Serve per allineare la telecamera durante la costruzione, per verificare che tutti e quattro gli emettitori siano seguiti e per trovare i riflessi. Il test usa le impostazioni memorizzate nella pistola, quindi salva le modifiche al layout IR o alla sensibilità prima di aprirlo; la forma che unisce i punti (un rettangolo per Square, un rombo per Diamond) segue il layout del profilo corrente.
 
@@ -847,7 +873,7 @@ Il mirino grigio indica dove punta la pistola e il cerchio rosso il centro dei q
   <img src="../docs/img/webapp_ir_test.png" alt="Test della telecamera IR nella WebApp: tre emettitori visti, con cerchi di dimensione e luminosità diverse, e un emettitore non rilevato, segnato con una X rossa" width="70%">
 </p>
 
-La prova puntamento controlla insieme la mira, i pulsanti e il rinculo, su una griglia a schermo intero con nove bersagli (centro, metà dei bordi e angoli). Aprila dalla scheda *Gun Tests* con **Apri Prova puntamento...**, accanto al tester della telecamera IR, nella WebApp o nell'App desktop. Come il test della telecamera IR, la mira usa le impostazioni memorizzate nella pistola, mentre solenoide e rumble seguono le opzioni dell'App, comprese le modifiche non ancora salvate. Il mirino rosso segue il punto in cui mira la pistola con la calibrazione del profilo corrente: diventa arancione quando la telecamera vede solo due o tre emettitori e la mira è stimata, e si attenua con *Emettitori IR non visti* o *Puntamento non disponibile* quando la mira non è utilizzabile, ad esempio subito dopo che gli emettitori sono usciti dalla vista. **FUORI SCHERMO** compare quando la pistola punta fuori dallo schermo. Il grilletto fa lampeggiare il mirino, lascia un segno che svanisce in due secondi (solo quando la mira è valida) e aziona il solenoide, oppure il rumble, se attivo, quando il solenoide è disattivato; gli altri pulsanti mostrano il loro nome intorno al mirino. **H** nasconde la riga dei tasti, **F** disattiva e riattiva il rinculo, **Esc** chiude la prova. I pulsanti e *Puntamento non disponibile* richiedono il firmware della lightgun 7.1.2 o successivo.
+La prova puntamento controlla insieme la mira, i pulsanti e il rinculo, su una griglia a schermo intero con nove bersagli (centro, metà dei bordi e angoli). Aprila dalla scheda *Gun Tests* con **Apri Prova puntamento...**, accanto al tester della telecamera IR, nella WebApp o nell'App desktop. Come il test della telecamera IR, la mira usa le impostazioni memorizzate nella pistola, mentre solenoide e rumble seguono le opzioni dell'App, comprese le modifiche non ancora salvate. Il mirino rosso segue il punto in cui mira la pistola con la calibrazione del profilo corrente: diventa arancione quando la telecamera vede solo due o tre emettitori e la mira è stimata, e si attenua con *Emettitori IR non visti* o *Puntamento non disponibile* quando la mira non è utilizzabile, ad esempio subito dopo che gli emettitori sono usciti dalla vista. **FUORI SCHERMO** compare quando la pistola punta fuori dallo schermo. Il grilletto fa lampeggiare il mirino, lascia un segno che svanisce in due secondi (solo quando la mira è valida) e aziona il solenoide, oppure il rumble, se attivo, quando il solenoide è disattivato; gli altri pulsanti mostrano il loro nome intorno al mirino. **H** nasconde la riga dei tasti, **F** disattiva e riattiva il rinculo, **Esc** chiude la prova.
 
 <a id="problemi-comuni-italiano"></a>
 
@@ -867,7 +893,9 @@ La prova puntamento controlla insieme la mira, i pulsanti e il rinculo, su una g
 - **La temperatura letta è troppo alta** (ad esempio circa 90 °C a temperatura ambiente): collega il TMP36 alla scheda con un proprio filo di massa, non condiviso con la telecamera ([consiglio di cablaggio](../README.md#moduli-opzionali)).
 - **Il collegamento wireless si interrompe o ha poca portata:** lascia libera una piccola area intorno all'antenna della scheda della pistola, senza fili sopra o a ridosso e senza metallo che la copra ([consiglio sull'antenna](../README.md#componenti-obbligatori-essenziali)); lo stesso vale per un dongle o un pedale autocostruiti. Usa inoltre fili di alimentazione del solenoide di almeno 24 AWG, perché fili più sottili possono causare disconnessioni.
 - **Un pulsante risulta sempre premuto, o un interruttore funziona al contrario:** probabilmente ha un contatto normalmente chiuso (NC). Spunta **NC** accanto al suo pin; vedi [Ingressi normalmente chiusi (NC)](#ingressi-normalmente-chiusi-nc). La scheda **Gun Tests** mostra ogni ingresso come lo legge la pistola.
-- **L'importazione di un file di layout dà "Errore di lettura del file" o "La scheda non corrisponde":** il file è danneggiato, è stato esportato con la 6.2.1 o è stato creato per un'altra scheda. Reimposta i pin ed esporta un nuovo file; vedi [Salvare il layout dei pin in un file](#salvare-il-layout-dei-pin-in-un-file).
+- **L'importazione di un file di layout dà "Errore di lettura del file" o "La scheda non corrisponde":** il file è danneggiato, è stato esportato dal firmware OpenFIRE originale o è stato creato per un'altra scheda. Reimposta i pin ed esporta un nuovo file; vedi [Salvare il layout dei pin in un file](#salvare-il-layout-dei-pin-in-un-file).
+- **Il mirino video resta su `WAIT`:** non riceve il numero di giocatore dalla pistola. Controlla che TX e RX siano incrociati, che il GND sia collegato e che **UART RX SCOPE** e **UART TX SCOPE** siano assegnati ai pin giusti in **Layout Scheda**; vedi [Mirino video](#mirino-video).
+- **Il mirino video mostra `NO SIGNAL`:** è abbinato ma il demone non manda video. Su Windows spunta **Cattura dello schermo attiva** nel menu dell'icona del demone, oppure fai partire la cattura da sola in **Impostazioni > Cattura dello schermo**; su Linux e macOS si vedono solo i giochi che mandano il loro video al demone.
 
 Alcuni comportamenti sono limiti del sistema e non guasti: vedi [Limiti noti](#limiti-noti-italiano).
 
@@ -879,7 +907,7 @@ Alcuni comportamenti sono limiti del sistema e non guasti: vedi [Limiti noti](#l
 - Possono giocare insieme fino a quattro pistole; ogni pistola senza fili richiede il proprio dongle, e il pedale wireless funziona solo con una pistola che gioca tramite il dongle.
 - Il firmware si installa dalla porta USB di ciascun dispositivo, non tramite il dongle o via Wi-Fi.
 - Mentre la pistola esegue la WebApp offline (B premuto all'avvio), la sua porta seriale USB, e quindi MAMEHOOKER su quella porta, non è disponibile fino a un riavvio normale.
-- Le App di configurazione per firmware precedenti alla 7.0.0, comprese quelle del progetto OpenFIRE originale, non funzionano con questo firmware; usa la WebApp o l'App desktop compatibile (vedi [Configurazione della Scheda](#configurazione-della-scheda-italiano)).
+- Le App di configurazione del progetto OpenFIRE originale non funzionano con questo firmware; usa la WebApp o l'App desktop compatibile (vedi [Configurazione della Scheda](#configurazione-della-scheda-italiano)).
 
 <a id="dettagli-tecnici-e-note-varie-italiano"></a>
 
@@ -904,7 +932,7 @@ Per giocare con più pistole sullo stesso computer, assegna a ciascuna un numero
 2. Scegli il giocatore con i pulsanti **P1**–**P4**: **P1** per la prima pistola, **P2** per la seconda, e così via. Dopo un'installazione pulita ogni pistola è **P1**. Con **Visualizzazione avanzata** puoi invece inserire un ID prodotto e un nome personalizzati.
 3. Salva e riavvia la pistola.
 
-Il numero del giocatore imposta anche i tasti Start e Select (P1: 1 e 5, P2: 2 e 6, P3: 3 e 7, P4: 4 e 8; con un ID personalizzato restano quelli di P1), compare sui display OLED e sui LED del pedale ed è il numero da usare per la porta COM di MAMEHOOKER (COM1 per P1, COM2 per P2, ecc.).
+Il numero del giocatore imposta anche i tasti Start e Select (P1: 1 e 5, P2: 2 e 6, P3: 3 e 7, P4: 4 e 8; con un ID personalizzato restano quelli di P1), compare sui display OLED, sui LED del pedale e sul mirino video ed è il numero da usare per la porta COM di MAMEHOOKER (COM1 per P1, COM2 per P2, ecc.).
 
 **Gioco senza fili con più pistole:** possono giocare senza fili fino a quattro pistole, ognuna con **il proprio dongle** e, se vuoi, il proprio pedale wireless; ogni dongle si associa a una sola pistola. Non importa a quale dongle si associ una pistola: il dongle assume l'identità della pistola (nome, numero del giocatore e numero di serie USB), quindi il computer vede sempre P1 come P1. Associazione e canali radio sono automatici: non c'è nulla da impostare.
 

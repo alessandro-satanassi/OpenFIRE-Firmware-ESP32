@@ -25,7 +25,7 @@ The **Scope** is the electronic sniper sight mounted directly on top of your Ope
 Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the display on/off and **battery standby (light sleep)** state of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
 
 > [!NOTE]
-> To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon)** software running on the PC (one Scope Dongle per scope, up to 4 players). Download and install the daemon on the PC from its page: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
+> To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon)** software running on the PC (one Scope Dongle per scope, up to 4 players). Download the daemon and run it on the PC: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## Supported Hardware and Wiring
 
@@ -85,6 +85,8 @@ The recommended way to install or update the firmware. Nothing to install: it ru
 
 **[LAUNCH OPENFIRE ESP32 WEB FLASHER](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebFlasher/?lang=en)**
 
+In the Web Flasher choose **Scope** and the **Waveshare ESP32-C5-ZERO** board. Use firmware from the same release as the gun.
+
 ---
 
 #### *FOR ADVANCED USERS:*
@@ -117,7 +119,7 @@ The Scope needs no buttons and no manual Wi-Fi setup: it handles everything auto
 4. **Live Video / `NO SIGNAL`:**
    * As soon as the PC daemon sends video (from a supported game or Windows screen capture), the round display switches straight to the live scope view and automatically counter-rotates with the gun's roll.
    * When the game is paused, the scope freezes cleanly on the last image.
-   * If no video is being sent by the PC, the screen shows the OpenFIRE logo with **`NO SIGNAL`** in red.
+   * If no video is being sent by the PC, the screen shows the OpenFIRE logo with **`NO SIGNAL`** in red. On Windows, to see a game that does not send its video to the daemon, tick **Screen capture on** in the menu of the daemon's icon, or let the capture start by itself in **Settings > Screen capture**; until then the scope shows `NO SIGNAL`. On Linux and macOS the scope shows only games that send their video to the daemon.
    * If you turn off the display on your lightgun, the Scope display goes to sleep too and wakes up right away when you turn it back on.
    * **Automatic standby (power saving):** when your battery-powered lightgun enters standby, the Scope automatically shuts down its display and Wi-Fi radio and enters low-power light sleep. Pulling the lightgun's trigger wakes both devices up and reconnects straight to the same Scope Dongle.
 5. **Diagnostic codes (yellow, above the logo):** while the Scope is searching, a short yellow code may appear above the logo. Nothing appears after a normal power-on. The codes stay until the Scope is switched off, so you can read them after a dropout:
@@ -167,7 +169,7 @@ Lo **Scope** è il mirino elettronico da montare direttamente sopra la tua light
 All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display e lo **standby a batteria (light sleep)** della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
 
 > [!NOTE]
-> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon#versione-italiana)** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori). Scarica e installa il demone sul PC dalla sua pagina: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
+> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon#versione-italiana)** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori). Scarica il demone ed eseguilo sul PC: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## Hardware Supportato e Cablaggio
 
@@ -207,13 +209,13 @@ Lo Scope dialoga con l'ESP32-S3 della lightgun tramite una semplice seriale (UAR
 
 | Waveshare ESP32-C5-ZERO (Scope) | Lightgun (ESP32-S3) | Note |
 | :---: | :---: | :--- |
-| **GPIO 10** (`UART TX`) | **Scope UART RX** | Incrociare TX → RX |
-| **GPIO 9** (`UART RX`) | **Scope UART TX** | Incrociare RX ← TX |
+| **GPIO 10** (`UART TX`) | **UART RX SCOPE** | Incrociare TX → RX |
+| **GPIO 9** (`UART RX`) | **UART TX SCOPE** | Incrociare RX ← TX |
 | **GND** | **GND** | Massa comune (obbligatoria!) |
 | **5V** | **5V** | Alimentazione dalla linea 5V della lightgun (o regolatore batteria) |
 
 > [!IMPORTANT]
-> **Ricorda di incrociare TX e RX** (`GPIO 10` dello Scope va su `RX` della Lightgun; `GPIO 9` dello Scope va su `TX` della Lightgun) e collega sempre il **GND** tra le due schede. Lato Lightgun, imposta i due pin liberi che hai scelto per `Scope UART TX` e `Scope UART RX` tramite la [WebApp OpenFIRE](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it).
+> **Ricorda di incrociare TX e RX** (`GPIO 10` dello Scope va su `RX` della Lightgun; `GPIO 9` dello Scope va su `TX` della Lightgun) e collega sempre il **GND** tra le due schede. Lato Lightgun, imposta i due pin liberi che hai scelto per `UART TX SCOPE` e `UART RX SCOPE` tramite la [WebApp OpenFIRE](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it).
 
 ---
 
@@ -226,6 +228,8 @@ Il modo consigliato per installare o aggiornare il firmware. Niente da installar
 * **Requisiti:** un computer con Google Chrome, Microsoft Edge o Opera.
 
 **[AVVIA OPENFIRE ESP32 WEB FLASHER](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebFlasher/?lang=it)**
+
+Nel Web Flasher scegli **Scope** e la scheda **Waveshare ESP32-C5-ZERO**. Usa firmware della stessa release della pistola.
 
 ---
 
@@ -259,7 +263,7 @@ Lo Scope non ha pulsanti né configurazioni Wi-Fi manuali: fa tutto da solo. Qua
 4. **Video dal vivo / `NO SIGNAL`:**
    * Appena il demone sul PC invia il video (da un gioco compatibile o dalla cattura schermo su Windows), il display passa subito alla vista del mirino ruotandola automaticamente in base all'inclinazione della pistola.
    * Quando metti il gioco in pausa, il mirino tiene ferma l'ultima immagine in modo pulito.
-   * Se il PC non sta inviando video, compare il logo OpenFIRE con la scritta **`NO SIGNAL`** in rosso.
+   * Se il PC non sta inviando video, compare il logo OpenFIRE con la scritta **`NO SIGNAL`** in rosso. Su Windows, per vedere un gioco che non manda il suo video al demone, spunta **Cattura dello schermo attiva** nel menu dell'icona del demone, oppure fai partire la cattura da sola in **Impostazioni > Cattura dello schermo**; fino ad allora il mirino mostra `NO SIGNAL`. Su Linux e macOS il mirino mostra solo i giochi che mandano il loro video al demone.
    * Se spegni il display dalla lightgun, anche il display dello Scope va in standby e si riaccende subito quando lo riattivi.
    * **Standby automatico (risparmio energetico):** quando la lightgun a batteria entra in standby, lo Scope spegne automaticamente display e radio Wi-Fi ed entra in light sleep a basso consumo. Premendo il grilletto della lightgun entrambi si risvegliano e lo Scope si ricollega subito allo stesso Scope Dongle.
 5. **Codici diagnostici (gialli, sopra il logo):** mentre lo Scope è in ricerca, sopra il logo può comparire un breve codice giallo. Dopo una normale accensione non compare nulla. I codici restano finché lo Scope non viene spento, così puoi leggerli dopo una caduta del collegamento:
