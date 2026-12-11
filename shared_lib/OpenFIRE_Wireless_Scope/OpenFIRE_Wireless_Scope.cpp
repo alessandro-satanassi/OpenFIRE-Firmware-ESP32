@@ -101,11 +101,9 @@ static volatile uint32_t g_pairNonce = 0;   // nonce of the pairing in use, also
 //     primo fallimento dopo l'accensione, dopo il quale Arduino-ESP32 riprova da solo una volta (anche senza ricollegamento automatico).
 static volatile uint32_t g_staDiscCount = 0;
 static volatile uint8_t  g_staDiscReason = 0;   // last reason, for the bench / ultima causa, per il banco
-#ifdef SCOPE
 // EN: Reason of the last loss of a paired link (0 = none since power on), for the diagnostics on the display.
 // IT: Causa dell'ultima perdita di un collegamento abbinato (0 = nessuna dall'accensione), per la diagnostica sul display.
 static volatile uint8_t  g_linkLostReason = 0;
-#endif // SCOPE
 static bool              g_arduinoRetryDone = false;
 
 // EN: Link up, from the events only: set at the address (GOT_IP), cleared at every disconnection. WiFi.status() is not
