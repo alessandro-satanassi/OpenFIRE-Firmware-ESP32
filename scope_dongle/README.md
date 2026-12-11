@@ -20,7 +20,7 @@
 > **Hardware sponsored by [PCBWay](https://www.pcbway.com)**
 ---
 
-The **Scope Dongle** is the USB wireless transmitter that sends live video from your PC to the **[OpenFIRE Scope](../scope/README.md)** mounted on your lightgun. Plug it into a USB port on your computer, start the **OpenFIRE Scope Daemon**, switch on your gun with the Scope, and the two pair automatically over **Wi-Fi 6 at 5 GHz**.
+The **Scope Dongle** is the USB wireless transmitter that sends live video from your PC to the **[OpenFIRE Scope](../scope/README.md)** mounted on your lightgun. Plug it into a USB port on your computer, start the **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon)** (download and install it on the PC from **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**), switch on your gun with the Scope, and the two pair automatically over **Wi-Fi 6 at 5 GHz**.
 
 Each Scope Dongle pairs exclusively with one Scope and picks the cleanest 5 GHz channel by itself (`36, 40, 44, 48`), so you can run up to **4 players simultaneously** without interference — completely separate from the 2.4 GHz radio used by the lightgun itself.
 
@@ -34,6 +34,8 @@ It also runs on the **LilyGO T-Dongle-C5** (16 MB Flash, built-in 0.96" ST7735 d
 * **With optional display:** you can wire a small **0.96-inch ST7735 IPS colour display** to see the 5 GHz channel and the paired player (`FREE` or `P1`–`P4`) at a glance.
 
 **Antenna:** keep a small clear area around the board's 5 GHz antenna (the small red ceramic antenna at the bottom of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not cover it with metal: wires touching the antenna greatly reduce wireless range and video smoothness.
+
+**External antenna (optional):** the Waveshare ESP32-C5-ZERO also has an IPEX (U.FL) connector for an external 5 GHz antenna. The firmware uses the onboard antenna by default. To use an external antenna, connect it to the IPEX connector and connect **GPIO 8** to **GND** with a wire or a jumper; leave GPIO 8 unconnected for the onboard antenna. The choice is read at every power-on. The LilyGO T-Dongle-C5 always uses its own antenna.
 
 | Component | Description | Image |
 | :--- | :--- | :---: |
@@ -154,7 +156,7 @@ For technical support and to join the discussion, see the [Community & Support s
 > **Hardware sponsored by [PCBWay](https://www.pcbway.com)**
 ---
 
-Lo **Scope Dongle** è il trasmettitore USB senza fili che invia il video dal tuo PC allo **[Scope OpenFIRE](../scope/README.md#versione-italiana)** montato sulla lightgun. Inseriscilo in una porta USB del computer, avvia l'**OpenFIRE Scope Daemon**, accendi la pistola con il mirino e i due si associano automaticamente tramite **Wi-Fi 6 a 5 GHz**.
+Lo **Scope Dongle** è il trasmettitore USB senza fili che invia il video dal tuo PC allo **[Scope OpenFIRE](../scope/README.md#versione-italiana)** montato sulla lightgun. Inseriscilo in una porta USB del computer, avvia l'**[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon#versione-italiana)** (da scaricare e installare sul PC da **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**), accendi la pistola con il mirino e i due si associano automaticamente tramite **Wi-Fi 6 a 5 GHz**.
 
 Ogni Scope Dongle si abbina in modo esclusivo a un singolo Scope e sceglie da solo il canale 5 GHz più libero (`36, 40, 44, 48`), permettendoti di giocare fino a **4 giocatori contemporaneamente** senza interferenze — del tutto separato dalla radio a 2,4 GHz usata dalla lightgun.
 
@@ -168,6 +170,8 @@ Funziona anche sulla **LilyGO T-Dongle-C5** (16 MB Flash, display ST7735 da 0,96
 * **Con display opzionale:** puoi collegare un piccolo **display LCD IPS a colori da 0,96 pollici ST7735** per vedere a colpo d'occhio il canale 5 GHz e il giocatore abbinato (`FREE` oppure `P1`–`P4`).
 
 **Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (la piccola antenna ceramica rossa nella parte inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non coprirla con metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
+
+**Antenna esterna (facoltativa):** la Waveshare ESP32-C5-ZERO ha anche un connettore IPEX (U.FL) per un'antenna esterna a 5 GHz. Il firmware usa l'antenna integrata come impostazione predefinita. Per usare un'antenna esterna, collegala al connettore IPEX e collega il **GPIO 8** a **GND** con un filo o un ponticello; lascia il GPIO 8 scollegato per l'antenna integrata. La scelta viene letta a ogni accensione. La LilyGO T-Dongle-C5 usa sempre la propria antenna.
 
 | Componente | Descrizione | Immagine |
 | :--- | :--- | :---: |

@@ -25,7 +25,7 @@ The **Scope** is the electronic sniper sight mounted directly on top of your Ope
 Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the display on/off and **battery standby (light sleep)** state of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
 
 > [!NOTE]
-> To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **OpenFIRE Scope Daemon** software running on the PC (one Scope Dongle per scope, up to 4 players).
+> To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon)** software running on the PC (one Scope Dongle per scope, up to 4 players). Download and install the daemon on the PC from its page: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## Supported Hardware and Wiring
 
@@ -37,6 +37,8 @@ To build the Scope you need only two components:
 | **1.28" Round IPS LCD — GC9A01** | **Required.** 240×240 round colour TFT display (SPI, 3.3V logic). Commonly sold in two PCB formats: **8-pin** (with `BLK` pin) or **7-pin** compact round tab (without `BLK` pin) — **both are fully supported**. | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="140" alt="GC9A01 1.28 inch Round Display 8-pin"><br><img src="docs/img/GC9A01_1_28_round_display_7pin.jpg" width="170" alt="GC9A01 1.28 inch Round Display 7-pin"> |
 
 **Antenna:** keep a small clear area around the board's 5 GHz antenna (the small red ceramic antenna at the bottom of the Waveshare ESP32-C5-ZERO). Do not route wires over it or right next to it, and do not enclose it in metal: wires touching the antenna greatly reduce wireless range and video smoothness.
+
+**External antenna (optional):** the Waveshare ESP32-C5-ZERO also has an IPEX (U.FL) connector for an external 5 GHz antenna. The firmware uses the onboard antenna by default. To use an external antenna, connect it to the IPEX connector and connect **GPIO 8** to **GND** with a wire or a jumper; leave GPIO 8 unconnected for the onboard antenna. The choice is read at every power-on.
 
 ### Pinout and Wiring Diagram
 
@@ -118,6 +120,11 @@ The Scope needs no buttons and no manual Wi-Fi setup: it handles everything auto
    * If no video is being sent by the PC, the screen shows the OpenFIRE logo with **`NO SIGNAL`** in red.
    * If you turn off the display on your lightgun, the Scope display goes to sleep too and wakes up right away when you turn it back on.
    * **Automatic standby (power saving):** when your battery-powered lightgun enters standby, the Scope automatically shuts down its display and Wi-Fi radio and enters low-power light sleep. Pulling the lightgun's trigger wakes both devices up and reconnects straight to the same Scope Dongle.
+5. **Diagnostic codes (yellow, above the logo):** while the Scope is searching, a short yellow code may appear above the logo. Nothing appears after a normal power-on. The codes stay until the Scope is switched off, so you can read them after a dropout:
+   * **`R<n>`** — the Scope restarted by itself: `R4` crash, `R5`/`R6`/`R7` watchdog, `R9` supply voltage too low (brownout: check battery, cables and power), `R14` power glitch, `R15` CPU lockup.
+   * **`D<n>`** — Wi-Fi reason of the last lost link: `D200` signal lost (beacon timeout: distance, obstacles, interference or antenna), `D4` link idle too long, `D2`/`D3`/`D6`/`D7` disconnected by the Scope Dongle (for example after it was unplugged or restarted).
+   * Other numbers: `R` follows ESP-IDF `esp_reset_reason()`, `D` the ESP-IDF Wi-Fi disconnection reasons.
+   * Please include the code when you report a problem.
 
 > [!TIP]
 > **Recommended startup order:** 1) plug the **Scope Dongle** into the PC and start the **OpenFIRE Scope Daemon**; 2) switch on your lightgun (and Scope). With multiple players (up to 4), use one Scope Dongle per Scope: each pair automatically locks onto its own 5 GHz channel.
@@ -160,7 +167,7 @@ Lo **Scope** è il mirino elettronico da montare direttamente sopra la tua light
 All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display e lo **standby a batteria (light sleep)** della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
 
 > [!NOTE]
-> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **OpenFIRE Scope Daemon** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori).
+> Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon#versione-italiana)** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori). Scarica e installa il demone sul PC dalla sua pagina: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## Hardware Supportato e Cablaggio
 
@@ -172,6 +179,8 @@ Per autocostruire lo Scope ti servono solo due componenti:
 | **Display LCD IPS Rotondo 1,28" — GC9A01** | **Obbligatorio.** Display TFT rotondo a colori 240×240 (SPI, logica 3,3V). Si trova comunemente in due formati PCB: **8 pin** (con pin `BLK`) oppure **7 pin** compatto con linguetta inferiore (senza pin `BLK`) — **entrambi sono pienamente supportati**. | <img src="docs/img/GC9A01_1_28_round_display_240x240.jpg" width="140" alt="Display rotondo GC9A01 1,28 pollici 8 pin"><br><img src="docs/img/GC9A01_1_28_round_display_7pin.jpg" width="170" alt="Display rotondo GC9A01 1,28 pollici 7 pin"> |
 
 **Antenna:** lascia libera una piccola area intorno all'antenna a 5 GHz della scheda (la piccola antenna ceramica rossa nella parte inferiore della Waveshare ESP32-C5-ZERO). Non far passare fili sopra o a ridosso e non racchiuderla nel metallo: fili a contatto con l'antenna riducono molto la portata e la fluidità del video.
+
+**Antenna esterna (facoltativa):** la Waveshare ESP32-C5-ZERO ha anche un connettore IPEX (U.FL) per un'antenna esterna a 5 GHz. Il firmware usa l'antenna integrata come impostazione predefinita. Per usare un'antenna esterna, collegala al connettore IPEX e collega il **GPIO 8** a **GND** con un filo o un ponticello; lascia il GPIO 8 scollegato per l'antenna integrata. La scelta viene letta a ogni accensione.
 
 ### Pinout e Schema di Collegamento
 
@@ -253,6 +262,11 @@ Lo Scope non ha pulsanti né configurazioni Wi-Fi manuali: fa tutto da solo. Qua
    * Se il PC non sta inviando video, compare il logo OpenFIRE con la scritta **`NO SIGNAL`** in rosso.
    * Se spegni il display dalla lightgun, anche il display dello Scope va in standby e si riaccende subito quando lo riattivi.
    * **Standby automatico (risparmio energetico):** quando la lightgun a batteria entra in standby, lo Scope spegne automaticamente display e radio Wi-Fi ed entra in light sleep a basso consumo. Premendo il grilletto della lightgun entrambi si risvegliano e lo Scope si ricollega subito allo stesso Scope Dongle.
+5. **Codici diagnostici (gialli, sopra il logo):** mentre lo Scope è in ricerca, sopra il logo può comparire un breve codice giallo. Dopo una normale accensione non compare nulla. I codici restano finché lo Scope non viene spento, così puoi leggerli dopo una caduta del collegamento:
+   * **`R<n>`** — lo Scope si è riavviato da solo: `R4` crash, `R5`/`R6`/`R7` watchdog, `R9` tensione di alimentazione troppo bassa (brownout: controlla batteria, cavi e alimentazione), `R14` disturbo sull'alimentazione, `R15` blocco della CPU.
+   * **`D<n>`** — causa Wi-Fi dell'ultimo collegamento perso: `D200` segnale perso (beacon timeout: distanza, ostacoli, interferenze o antenna), `D4` collegamento inattivo troppo a lungo, `D2`/`D3`/`D6`/`D7` scollegato dallo Scope Dongle (per esempio dopo che è stato staccato o riavviato).
+   * Altri numeri: `R` segue `esp_reset_reason()` di ESP-IDF, `D` le cause di scollegamento Wi-Fi di ESP-IDF.
+   * Indica il codice quando segnali un problema.
 
 > [!TIP]
 > **Ordine di accensione consigliato:** 1) inserisci lo **Scope Dongle** nel PC e avvia l'**OpenFIRE Scope Daemon**; 2) accendi la lightgun (con lo Scope). Con più giocatori (fino a 4), usa uno Scope Dongle per ogni Scope: ogni coppia si aggancia automaticamente su un canale 5 GHz dedicato.
