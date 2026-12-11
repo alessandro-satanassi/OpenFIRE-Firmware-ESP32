@@ -16,6 +16,10 @@
 #include "OpenFIRE_Wireless_Scope.h"
 #include "freertos/semphr.h"
 #include "lwip/sockets.h"
+#ifdef ANTENNA_SWITCH_GPIO
+  #include "driver/gpio.h"
+  #include "esp_rom_sys.h"
+#endif // ANTENNA_SWITCH_GPIO
 #ifdef SCOPE_DONGLE
   #include "esp_timer.h"
 #endif // SCOPE_DONGLE
@@ -97,6 +101,11 @@ static volatile uint32_t g_pairNonce = 0;   // nonce of the pairing in use, also
 //     primo fallimento dopo l'accensione, dopo il quale Arduino-ESP32 riprova da solo una volta (anche senza ricollegamento automatico).
 static volatile uint32_t g_staDiscCount = 0;
 static volatile uint8_t  g_staDiscReason = 0;   // last reason, for the bench / ultima causa, per il banco
+#ifdef SCOPE
+// EN: Reason of the last loss of a paired link (0 = none since power on), for the diagnostics on the display.
+// IT: Causa dell'ultima perdita di un collegamento abbinato (0 = nessuna dall'accensione), per la diagnostica sul display.
+static volatile uint8_t  g_linkLostReason = 0;
+#endif // SCOPE
 static bool              g_arduinoRetryDone = false;
 
 // EN: Link up, from the events only: set at the address (GOT_IP), cleared at every disconnection. WiFi.status() is not
@@ -139,6 +148,9 @@ static void scopeWiFiEvent(arduino_event_id_t event, arduino_event_info_t info) 
     else g_staDiscCount = g_staDiscCount + 1;
   }
   if (WirelessScope.link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) {
+    // EN: Before the state: the display reads it at the change. Our own leave (sleep) is not a loss.
+    // IT: Prima dello stato: il display la legge al cambio. La nostra uscita (sleep) non e' una perdita.
+    if (reason != WIFI_REASON_ASSOC_LEAVE) g_linkLostReason = reason;
     WirelessScope.link_state = SCOPE_LINK_STATE::SCOPE_LINK_SEARCH;
   }
 }
@@ -155,6 +167,43 @@ static void scopeDisconnect() {
 // BEGIN: COMMON INITIALIZATION / INIZIALIZZAZIONE COMUNE
 // ===================================================================================
 void WirelessScope_::begin() {
+  #ifdef ANTENNA_SWITCH_GPIO
+    // EN: RF switch of the board (Waveshare ESP32-C5-Zero: LOW = onboard antenna, HIGH = IPEX connector). Nobody else
+    //     drives it: left floating the switch can pick the wrong path. Set before any radio use (also the channel search).
+    //     With ANTENNA_SELECT_GPIO the user chooses without changing the firmware: pin left free = onboard antenna,
+    //     pin connected to GND = external antenna (IPEX). Without ANTENNA_SELECT_GPIO: always the onboard antenna.
+    // IT: Switch RF della scheda (Waveshare ESP32-C5-Zero: LOW = antenna integrata, HIGH = connettore IPEX). Nessun altro
+    //     lo pilota: lasciato flottante lo switch puo' scegliere la via sbagliata. Impostato prima di ogni uso della radio
+    //     (anche la ricerca del canale).
+    //     Con ANTENNA_SELECT_GPIO l'utente sceglie senza cambiare il firmware: pin lasciato libero = antenna integrata,
+    //     pin collegato a GND = antenna esterna (IPEX). Senza ANTENNA_SELECT_GPIO: sempre l'antenna integrata.
+    {
+      uint32_t external = 0;
+      #ifdef ANTENNA_SELECT_GPIO
+        gpio_config_t sel = {};
+        sel.pin_bit_mask = 1ULL << ANTENNA_SELECT_GPIO;
+        sel.mode = GPIO_MODE_INPUT;
+        sel.pull_up_en = GPIO_PULLUP_ENABLE;   // free pin -> HIGH / pin libero -> HIGH
+        sel.pull_down_en = GPIO_PULLDOWN_DISABLE;
+        sel.intr_type = GPIO_INTR_DISABLE;
+        gpio_config(&sel);
+        esp_rom_delay_us(100);   // the pull-up charges the pin / il pull-up carica il pin
+        external = (gpio_get_level((gpio_num_t)ANTENNA_SELECT_GPIO) == 0) ? 1 : 0;
+        // EN: Pin on GND: pull-up off, no current through it. / IT: pin a GND: pull-up spento, nessuna corrente.
+        if (external) gpio_pullup_dis((gpio_num_t)ANTENNA_SELECT_GPIO);
+      #endif // ANTENNA_SELECT_GPIO
+      gpio_config_t ant = {};
+      ant.pin_bit_mask = 1ULL << ANTENNA_SWITCH_GPIO;
+      ant.mode = GPIO_MODE_OUTPUT;
+      ant.pull_up_en = GPIO_PULLUP_DISABLE;
+      ant.pull_down_en = GPIO_PULLDOWN_DISABLE;
+      ant.intr_type = GPIO_INTR_DISABLE;
+      gpio_set_level((gpio_num_t)ANTENNA_SWITCH_GPIO, external);   // level first, no glitch / prima il livello, nessun impulso
+      gpio_config(&ant);
+      gpio_set_level((gpio_num_t)ANTENNA_SWITCH_GPIO, external);
+    }
+  #endif // ANTENNA_SWITCH_GPIO
+
   WiFi.persistent(false);   // Wi-Fi settings only in RAM / impostazioni Wi-Fi solo in RAM
   WiFi.setSleep(false);     // also Arduino's saved preference / anche la preferenza memorizzata da Arduino
   link_state = SCOPE_LINK_STATE::SCOPE_LINK_WAIT;
@@ -1352,6 +1401,10 @@ bool WirelessScope_::connection_scope(uint8_t player_number, const volatile bool
 
 bool WirelessScope_::pairedBound() {
   return g_bound && link_state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED;
+}
+
+uint8_t WirelessScope_::linkLostReason() {
+  return g_linkLostReason;
 }
 
 // ===================================================================================

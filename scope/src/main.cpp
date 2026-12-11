@@ -362,13 +362,36 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
     tft.drawString(text, tft.width() / 2, SCOPE_STATE_Y);
   }
 
-  static void drawScopeNoSignalLine(bool no_signal) {
+  // EN: Cause of the last restart, read once in setup(): shown only if not a normal power on or a USB/JTAG (flashing) reset.
+  // IT: Causa dell'ultimo riavvio, letta una volta nel setup(): mostrata solo se non e' una normale accensione o un reset USB/JTAG (programmazione).
+  static uint8_t scope_reset_reason = 0;
+
+  // EN: Line above the logo: "NO SIGNAL" when paired without video; outside the pairing, the diagnostics:
+  //     "R<n>" = cause of the last restart (esp_reset_reason: 4 panic, 5 interrupt WDT, 6 task WDT, 7 other WDT,
+  //     9 brownout, 14 power glitch, 15 CPU lockup), "D<n>" = Wi-Fi reason of the last link lost (200 beacon timeout,
+  //     4 AP inactivity, 2/6/7 deauthentication by the dongle...). Nothing when all is normal.
+  // IT: Riga sopra il logo: "NO SIGNAL" se abbinato senza video; fuori dall'abbinamento, la diagnostica:
+  //     "R<n>" = causa dell'ultimo riavvio (esp_reset_reason: 4 panic, 5 watchdog interrupt, 6 watchdog dei task, 7 altro
+  //     watchdog, 9 brownout, 14 glitch di alimentazione, 15 blocco CPU), "D<n>" = causa Wi-Fi dell'ultimo collegamento
+  //     perso (200 beacon timeout, 4 inattivita' verso l'AP, 2/6/7 scollegato dal dongle...). Niente se e' tutto normale.
+  static void drawScopeNoSignalLine(bool no_signal, uint8_t state) {
     tft.fillRect(0, SCOPE_NOSIGNAL_Y - 10, tft.width(), 20, BLACK);
-    if (!no_signal) return;
     tft.setTextSize(2);
     tft.setTextDatum(textdatum_t::middle_center);
-    tft.setTextColor(RED, BLACK);
-    tft.drawString("NO SIGNAL", tft.width() / 2, SCOPE_NOSIGNAL_Y);
+    if (no_signal) {
+      tft.setTextColor(RED, BLACK);
+      tft.drawString("NO SIGNAL", tft.width() / 2, SCOPE_NOSIGNAL_Y);
+      return;
+    }
+    if (state >= SCOPE_LINK_STATE::SCOPE_LINK_PAIRED) return;
+    const uint8_t lost = WirelessScope.linkLostReason();
+    char text[16];
+    int n = 0;
+    if (scope_reset_reason != 0) n = snprintf(text, sizeof(text), "R%u", (unsigned)scope_reset_reason);
+    if (lost != 0) snprintf(text + n, sizeof(text) - (size_t)n, "%sD%u", n ? " " : "", (unsigned)lost);
+    else if (n == 0) return;
+    tft.setTextColor(YELLOW, BLACK);
+    tft.drawString(text, tft.width() / 2, SCOPE_NOSIGNAL_Y);
   }
 
   static void scopeDisplayTask(void *param) {
@@ -397,12 +420,12 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
         tft.fillScreen(BLACK);
         if (!spinning) drawScopeLogoStraight();
         drawScopeStateLine(state, player_number);
-        drawScopeNoSignalLine(no_signal);
+        drawScopeNoSignalLine(no_signal, state);
         last_no_signal = no_signal;
       }
 
       if (no_signal != last_no_signal) {
-        drawScopeNoSignalLine(no_signal);
+        drawScopeNoSignalLine(no_signal, state);
         last_no_signal = no_signal;
       }
 
@@ -431,6 +454,8 @@ Frequenza della CPU: decommentare per forzarla (80, 160 o 240 MHz). Commentato =
 
       if (state != last_state || player_number != last_player) {
         drawScopeStateLine(state, player_number);
+        drawScopeNoSignalLine(no_signal, state);   // diagnostics only outside the pairing / diagnostica solo fuori dall'abbinamento
+        last_no_signal = no_signal;
         last_state = state;
         last_player = player_number;
       }
@@ -524,6 +549,13 @@ static void scopeStartServiceTask(TaskFunction_t task, const char *name, uint32_
 }
 
 void setup() { 
+
+  #if defined(USES_DISPLAY) && defined(USE_LOVYAN_GFX)
+  {
+    const esp_reset_reason_t rr = esp_reset_reason();
+    if (rr != ESP_RST_POWERON && rr != ESP_RST_USB && rr != ESP_RST_JTAG && rr != ESP_RST_UNKNOWN) scope_reset_reason = (uint8_t)rr;
+  }
+  #endif // USES_DISPLAY && USE_LOVYAN_GFX
 
   #ifdef SCOPE_CPU_FREQ_MHZ
     setCpuFrequencyMhz(SCOPE_CPU_FREQ_MHZ);

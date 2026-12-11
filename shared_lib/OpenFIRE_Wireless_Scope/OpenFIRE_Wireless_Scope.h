@@ -295,6 +295,10 @@ class WirelessScope_ {
   // IT: Vero una volta abbinato al dongle definitivo (legato), non durante il breve passo da candidato.
   bool pairedBound();
 
+  // EN: Wi-Fi reason of the last loss of a paired link (e.g. 200 = beacon timeout), 0 = none since power on.
+  // IT: Causa Wi-Fi dell'ultima perdita di un collegamento abbinato (es. 200 = beacon timeout), 0 = nessuna dall'accensione.
+  uint8_t linkLostReason();
+
   // EN: Power saving: the Wi-Fi off before the light sleep of the scope, and on again after it (the pair stays).
   // IT: Risparmio energetico: Wi-Fi spento prima del light sleep del mirino, e riacceso dopo (la coppia resta).
   bool radioSleep();
