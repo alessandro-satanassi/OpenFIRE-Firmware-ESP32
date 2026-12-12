@@ -1216,19 +1216,74 @@ jobs:
         id: prepare_body
         run: |
           TEMPLATE_PATH=".github/release_templates/GLOBAL_template.md"
+          NEWS_PATH="RELEASE_NEWS.md"
 
-          # Sostituisce <TAG> con il tag ricavato dalla versione del firmware. Passa per
-          # una variabile d'ambiente e per python invece che per sed, cosi' il valore non
-          # finisce mai dentro il testo del comando.
-          TAG_NAME="$TAG_NAME" python3 - "$TEMPLATE_PATH" > final_body.md <<'PY'
+          # EN: puts the English and Italian parts of RELEASE_NEWS.md in place of <RELEASE_NEWS_EN>
+          #     and <RELEASE_NEWS_IT>, then replaces <TAG> with the tag of the firmware version.
+          #     Values go through environment variables and python, never into the command text.
+          # IT: mette le parti inglese e italiana di RELEASE_NEWS.md al posto di <RELEASE_NEWS_EN>
+          #     e <RELEASE_NEWS_IT>, poi sostituisce <TAG> con il tag della versione del firmware.
+          #     I valori passano per variabili d'ambiente e python, mai nel testo del comando.
+          TAG_NAME="$TAG_NAME" python3 - "$TEMPLATE_PATH" "$NEWS_PATH" > final_body.md <<'PY'
           import os, sys
-          sys.stdout.write(open(sys.argv[1], encoding='utf-8').read().replace('<TAG>', os.environ['TAG_NAME']))
-          PY
 
-          # Carica il contenuto in GITHUB_ENV gestendo correttamente i ritorni a capo
-          echo "RELEASE_BODY<<EOF" >> $GITHUB_ENV
-          cat final_body.md >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+          tpl_path, news_path = sys.argv[1], sys.argv[2]
+
+          def fatal(msg):
+              print("ERRORE FATALE: " + msg, file=sys.stderr)
+              sys.exit(1)
+
+          def read_text(path):
+              # utf-8-sig drops a BOM; CRLF and CR become LF.
+              with open(path, encoding="utf-8-sig") as f:
+                  return f.read().replace("\r\n", "\n").replace("\r", "\n")
+
+          tpl = read_text(tpl_path)
+          for ph in ("<RELEASE_NEWS_EN>", "<RELEASE_NEWS_IT>"):
+              n = tpl.count(ph)
+              if n != 1:
+                  fatal("%s deve comparire una sola volta in %s (trovato %d volte)." % (ph, tpl_path, n))
+
+          # EN: warnings go to a file: stdout is the release body, and the bash below prints them.
+          # IT: gli avvisi vanno in un file: lo stdout e' il testo della release, e il bash sotto li stampa.
+          warnings = []
+          news = {"EN": "", "IT": ""}
+          if os.path.isfile(news_path):
+              lines = read_text(news_path).split("\n")
+              names = ["RELEASE_NEWS_EN", "END RELEASE_NEWS_EN", "RELEASE_NEWS_IT", "END RELEASE_NEWS_IT"]
+              pos = {}
+              for name in names:
+                  found = [i for i, line in enumerate(lines) if line.strip() == "<!-- %s -->" % name]
+                  if len(found) != 1:
+                      fatal("in %s la riga '<!-- %s -->' deve comparire una sola volta, da sola sulla riga (trovata %d volte)." % (news_path, name, len(found)))
+                  pos[name] = found[0]
+              if not (pos[names[0]] < pos[names[1]] < pos[names[2]] < pos[names[3]]):
+                  fatal("in %s le righe di separazione devono essere nell'ordine: %s." % (news_path, ", ".join(names)))
+              for lang, start, end in (("EN", names[0], names[1]), ("IT", names[2], names[3])):
+                  news[lang] = "\n".join(lines[pos[start] + 1:pos[end]]).strip("\n")
+                  if not news[lang].strip():
+                      warnings.append("::warning::%s: la parte %s e' vuota, nella release resta una riga vuota." % (news_path, lang))
+          else:
+              warnings.append("::warning::%s non trovato: nella release le novita' restano vuote." % news_path)
+
+          body = tpl.replace("<RELEASE_NEWS_EN>", news["EN"]).replace("<RELEASE_NEWS_IT>", news["IT"])
+          body = body.replace("<TAG>", os.environ["TAG_NAME"])
+          if not body.endswith("\n"):
+              body += "\n"
+          sys.stdout.write(body)
+          with open("news_warnings.txt", "w", encoding="utf-8") as f:
+              f.write("".join(w + "\n" for w in warnings))
+          PY
+          cat news_warnings.txt
+
+          # EN: loads the body into GITHUB_ENV with a random delimiter, so no line of the text can end it.
+          # IT: carica il testo in GITHUB_ENV con un delimitatore casuale, cosi' nessuna riga del testo puo' chiuderlo.
+          DELIM="RELEASE_BODY_$(openssl rand -hex 16)"
+          {
+            echo "RELEASE_BODY<<${DELIM}"
+            cat final_body.md
+            echo "${DELIM}"
+          } >> "$GITHUB_ENV"
 
       - name: Download ALL artifacts
         uses: actions/download-artifact@v8

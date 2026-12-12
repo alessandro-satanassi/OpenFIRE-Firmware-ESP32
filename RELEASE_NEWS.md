@@ -1,0 +1,71 @@
+<!--
+  EN: News of the next release. When the release is published, the workflow copies
+      the English part in place of <RELEASE_NEWS_EN> and the Italian part in place of
+      <RELEASE_NEWS_IT> in .github/release_templates/GLOBAL_template.md.
+      Write only between the start line and the END line of each language.
+      Do NOT delete or change the four marker lines (RELEASE_NEWS_EN, END RELEASE_NEWS_EN,
+      RELEASE_NEWS_IT and END RELEASE_NEWS_IT, written as HTML comments): each must stay
+      exactly as it is, alone on its line. A part left empty becomes an empty line.
+  IT: Novità della prossima release. Quando la release viene pubblicata, il workflow copia
+      la parte inglese al posto di <RELEASE_NEWS_EN> e quella italiana al posto di
+      <RELEASE_NEWS_IT> in .github/release_templates/GLOBAL_template.md.
+      Scrivi solo tra la riga di inizio e la riga END di ogni lingua.
+      NON cancellare e NON modificare le quattro righe di separazione (RELEASE_NEWS_EN,
+      END RELEASE_NEWS_EN, RELEASE_NEWS_IT e END RELEASE_NEWS_IT, scritte come commenti HTML):
+      ognuna deve restare esattamente com'è, da sola sulla sua riga. Una parte lasciata
+      vuota diventa una riga vuota.
+-->
+
+<!-- EN: English text below. Do NOT delete or change the next line or the END line. -->
+<!-- RELEASE_NEWS_EN -->
+
+### New Features
+
+* **Video scope (new):** a small round display mounted on the gun as a sight. It shows the game magnified around where you aim, like a real rifle scope, and keeps the image upright when you tilt the gun. It connects to the gun with four wires, takes its player number from the gun and switches off and goes to standby together with it. It works both with the USB cable and through the dongle. Up to four scopes, one per player. See [Scope](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/scope/README.md#english-version).
+* **Scope Dongle (new):** plugged into the computer, it sends the video to the scope without cables and pairs with it by itself. Use one Scope Dongle per scope. It can be a ready-made LILYGO T-Dongle-C5 or a Waveshare ESP32-C5-Zero. See [Scope Dongle](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/scope_dongle/README.md#english-version).
+* **OpenFIRE Scope Daemon (new):** the free PC program that sends the video to the scopes, for Windows, Linux and macOS. Download it and run it: [latest release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
+* **Lightgun:** two new pins in the WebApp **Board Layout**, **Scope UART TX** and **Scope UART RX**, to connect the scope. See [Video scope](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/lightgun/src/README.md#video-scope).
+
+### Improvements and Fixes
+
+* **Lightgun on Waveshare ESP32-S3 Zero N4R2 (4 MB):** more room for the firmware. A normal update keeps settings and calibrations.
+* **Lightgun, dongle and pedal:** updated base software. Nothing changes in use.
+* **Pedal:** more reliable power saving.
+* Full list of changes in the [changelog](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/CHANGELOG.md#english-version).
+
+### Installation and Usage Notes
+
+* **Updating from 7.1.2:** a normal update keeps settings, pins and calibration profiles, and there is no need to calibrate again. Update the lightgun, the dongle and the pedal: in this release all three firmware change.
+* Use lightgun, dongle, pedal, scope and scope dongle firmware from this same release.
+* **Connecting the scope:** in the WebApp assign two free pins to **Scope UART TX** and **Scope UART RX**, and cross TX and RX between the scope and the gun (TX to RX, RX to TX).
+* **Installing the scope and Scope Dongle firmware:** if the Scope Daemon is running, first choose **Suspend (release the ports)** in the menu of its icon. The first time, hold **BOOT** on the Waveshare ESP32-C5-Zero and press **RST**; on the LILYGO T-Dongle-C5 hold **BOOT** while plugging it in.
+* **Seeing the game in the scope on Windows:** if the game does not send its video to the Scope Daemon, tick **Screen capture on** in the menu of the daemon icon (it is off every time the daemon starts), or let the capture start by itself in **Settings > Screen capture**. Until then the scope shows `NO SIGNAL`. On Linux and macOS the scope shows only games that send their video to the daemon.
+
+<!-- END RELEASE_NEWS_EN -->
+
+<!-- IT: Testo italiano qui sotto. NON cancellare e NON modificare la riga seguente né la riga END. -->
+<!-- RELEASE_NEWS_IT -->
+
+### Nuove funzionalità
+
+* **Mirino video (nuovo):** un piccolo display rotondo montato sulla pistola come mirino. Mostra il gioco ingrandito intorno al punto in cui miri, come un vero cannocchiale, e tiene l'immagine dritta quando inclini la pistola. Si collega alla pistola con quattro fili, prende da lei il numero del giocatore e si spegne e va in standby insieme a lei. Funziona sia con il cavo USB sia tramite il dongle. Fino a quattro mirini, uno per giocatore. Vedi [Scope](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/scope/README.md#versione-italiana).
+* **Scope Dongle (nuovo):** inserito nel computer, manda il video al mirino senza fili e si abbina da solo. Serve uno Scope Dongle per ogni mirino. Può essere una LILYGO T-Dongle-C5 già pronta oppure una Waveshare ESP32-C5-Zero. Vedi [Scope Dongle](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/scope_dongle/README.md#versione-italiana).
+* **OpenFIRE Scope Daemon (nuovo):** il programma gratuito per PC che manda il video ai mirini, per Windows, Linux e macOS. Scaricalo ed eseguilo: [ultima release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
+* **Lightgun:** due nuovi pin in **Layout Scheda** della WebApp, **UART TX SCOPE** e **UART RX SCOPE**, per collegare il mirino. Vedi [Mirino video](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/lightgun/src/README.md#mirino-video).
+
+### Miglioramenti e correzioni
+
+* **Lightgun su Waveshare ESP32-S3 Zero N4R2 (4 MB):** più spazio per il firmware. Un aggiornamento normale conserva impostazioni e calibrazioni.
+* **Lightgun, dongle e pedale:** software di base aggiornato. Nell'uso non cambia nulla.
+* **Pedale:** risparmio energetico più affidabile.
+* Elenco completo delle modifiche nella [cronologia modifiche](https://github.com/alessandro-satanassi/OpenFIRE-Firmware-ESP32/blob/main/CHANGELOG.md#versione-italiana).
+
+### Note di installazione e utilizzo
+
+* **Aggiornamento dalla 7.1.2:** un aggiornamento normale mantiene impostazioni, pin e profili di calibrazione, e non serve calibrare di nuovo. Aggiorna lightgun, dongle e pedale: in questa release cambiano tutti e tre i firmware.
+* Usa firmware di questa stessa release per lightgun, dongle, pedale, scope e scope dongle.
+* **Collegare il mirino:** nella WebApp assegna due pin liberi a **UART TX SCOPE** e **UART RX SCOPE**, e incrocia TX e RX tra il mirino e la pistola (TX su RX, RX su TX).
+* **Installare il firmware di mirino e Scope Dongle:** se lo Scope Daemon è in esecuzione, scegli prima **Sospendi (rilascia le porte)** nel menu della sua icona. La prima volta tieni premuto **BOOT** sulla Waveshare ESP32-C5-Zero e premi **RST**; sulla LILYGO T-Dongle-C5 tieni premuto **BOOT** mentre la inserisci.
+* **Vedere il gioco nel mirino su Windows:** se il gioco non manda il suo video allo Scope Daemon, spunta **Cattura dello schermo attiva** nel menu dell'icona del demone (è spenta a ogni avvio del demone), oppure fai partire la cattura da sola in **Impostazioni > Cattura dello schermo**. Fino ad allora il mirino mostra `NO SIGNAL`. Su Linux e macOS il mirino mostra solo i giochi che mandano il loro video al demone.
+
+<!-- END RELEASE_NEWS_IT -->
