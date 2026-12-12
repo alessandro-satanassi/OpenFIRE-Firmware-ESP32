@@ -28,7 +28,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 * **More flash space for the lightgun on 4 MB boards (Waveshare ESP32-S3 Zero N4R2):** new partition table `gun_OF_4MB.csv` with one application slot of 3.25 MB instead of two of 1.63 MB; the second slot was never used, because the firmware is not updated over the air. LittleFS (settings and calibration profiles), NVS and coredump keep the same position and size, so an update from 7.1.x keeps everything. The firmware itself is unchanged. The 4 MB dongle and pedal keep `default_OF_4MB.csv`.
-* **Platform updated (lightgun, dongle and pedal on ESP32-S3):** Arduino core for ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) instead of 3.3.13 (ESP-IDF 5.5.6). The libraries do not change. The lightgun firmware grows by about 80 KB, mostly because of the new cryptography and Wi-Fi libraries of ESP-IDF 6: this is why the Zero N4R2 lightgun needs the new partition table above.
+* **Platform updated (lightgun, dongle and pedal on ESP32-S3):** Arduino core for ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) instead of 3.3.13 (ESP-IDF 5.5.6). The lightgun firmware grows by about 80 KB, mostly because of the new cryptography and Wi-Fi libraries of ESP-IDF 6: this is why the Zero N4R2 lightgun needs the new partition table above.
+* Updated libraries: Adafruit TinyUSB 3.8.2 (lightgun, dongle and pedal), LovyanGFX 1.3.1 (lightgun and dongle), Adafruit GFX 2.0.0, Adafruit SSD1306 2.5.18 and Adafruit NeoPixel 1.15.6 (lightgun) and arduino-pico 6.5.0 (RP2040 boards).
 
 ### Fixed
 
@@ -227,7 +228,8 @@ Tutte le modifiche rilevanti apportate a questo progetto saranno documentate in 
 ### Modifiche
 
 * **Più spazio in flash per il lightgun su schede da 4 MB (Waveshare ESP32-S3 Zero N4R2):** nuova tabella delle partizioni `gun_OF_4MB.csv` con un solo spazio per l'applicazione da 3,25 MB invece di due da 1,63 MB; il secondo non veniva mai usato, perché il firmware non si aggiorna via radio (OTA). LittleFS (impostazioni e profili di calibrazione), NVS e coredump restano nella stessa posizione e con la stessa dimensione, quindi aggiornando da una 7.1.x non si perde nulla. Il firmware in sé non cambia. Dongle e pedale da 4 MB restano su `default_OF_4MB.csv`.
-* **Piattaforma aggiornata (lightgun, dongle e pedale su ESP32-S3):** core Arduino per ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) invece della 3.3.13 (ESP-IDF 5.5.6). Le librerie non cambiano. Il firmware del lightgun cresce di circa 80 KB, soprattutto per le nuove librerie di crittografia e Wi-Fi di ESP-IDF 6: per questo il lightgun dello Zero N4R2 ha bisogno della nuova tabella delle partizioni qui sopra.
+* **Piattaforma aggiornata (lightgun, dongle e pedale su ESP32-S3):** core Arduino per ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) invece della 3.3.13 (ESP-IDF 5.5.6). Il firmware del lightgun cresce di circa 80 KB, soprattutto per le nuove librerie di crittografia e Wi-Fi di ESP-IDF 6: per questo il lightgun dello Zero N4R2 ha bisogno della nuova tabella delle partizioni qui sopra.
+* Librerie aggiornate: Adafruit TinyUSB 3.8.2 (lightgun, dongle e pedale), LovyanGFX 1.3.1 (lightgun e dongle), Adafruit GFX 2.0.0, Adafruit SSD1306 2.5.18 e Adafruit NeoPixel 1.15.6 (lightgun) e arduino-pico 6.5.0 (schede RP2040).
 
 ### Correzioni
 
