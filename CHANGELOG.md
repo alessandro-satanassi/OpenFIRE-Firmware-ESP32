@@ -11,12 +11,36 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 ### Added
 ### Changed
+### Fixed
+### Breaking Changes
+
+---
+
+## [7.2.0] - 2026-12-12
+
+### Added
+
+* **Video scope (new):** an optional small round display mounted on the gun as a sight. It shows the game magnified around where you aim, like a real rifle scope, and keeps the image upright when you tilt the gun. It connects to the gun with four wires (5V, GND, TX and RX), shows the same player number as the gun, switches off its display together with the gun's display, and goes to standby and wakes up with the gun. It works with the gun both on the USB cable and through the dongle. Up to four scopes, one per player. See [Scope](scope/README.md#english-version).
+* **Scope Dongle (new):** plugged into the computer, it sends the game video to the scope without cables; scope and Scope Dongle pair by themselves. One Scope Dongle for each scope. It can be a ready-made LILYGO T-Dongle-C5 or a Waveshare ESP32-C5-Zero. See [Scope Dongle](scope_dongle/README.md#english-version).
+* **OpenFIRE Scope Daemon (new):** the free PC program, for Windows, Linux and macOS, that sends the game video to the scopes through the Scope Dongles. Download it and run it: [latest release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
+* **Scope pins on the lightgun (WebApp):** two new pins in **Board Layout**, **Scope UART TX** and **Scope UART RX**, to connect the scope. Through them the gun tells the scope its player number, how much the gun is tilted, and when its display is switched off or it goes to standby. See [Video scope](lightgun/src/README.md#video-scope).
+
+### Changed
+
 * **More flash space for the lightgun on 4 MB boards (Waveshare ESP32-S3 Zero N4R2):** new partition table `gun_OF_4MB.csv` with one application slot of 3.25 MB instead of two of 1.63 MB; the second slot was never used, because the firmware is not updated over the air. LittleFS (settings and calibration profiles), NVS and coredump keep the same position and size, so an update from 7.1.x keeps everything. The firmware itself is unchanged. The 4 MB dongle and pedal keep `default_OF_4MB.csv`.
 * **Platform updated (lightgun, dongle and pedal on ESP32-S3):** Arduino core for ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) instead of 3.3.13 (ESP-IDF 5.5.6). The libraries do not change. The lightgun firmware grows by about 80 KB, mostly because of the new cryptography and Wi-Fi libraries of ESP-IDF 6: this is why the Zero N4R2 lightgun needs the new partition table above.
+
 ### Fixed
+
 * **Pedal power saving more robust:** the pedal now checks that light sleep really starts and, if it cannot, wakes up as the gun already does; between two sleeps it lets the system idle tasks run. Nothing changes in normal use.
 * **Radio diagnostics on the gun display (`DEBUG_WIFI_ESPNOW`, debug builds only):** the last RSSI value no longer shows `--` for an instant when a packet arrives while the line is being updated.
-### Breaking Changes
+
+### Updating from 7.1.2
+
+* A normal update is enough: settings, pins and calibration profiles are kept, and there is no need to calibrate again.
+* Update the lightgun, the dongle and the pedal: in this release all three firmware change. Use lightgun, dongle, pedal, scope and Scope Dongle firmware from this same release.
+* **Adding a scope:** follow the [Scope](scope/README.md#english-version) guide. In the WebApp assign two free pins to **Scope UART TX** and **Scope UART RX**, and cross TX and RX between the scope and the gun (TX to RX, RX to TX). Without a scope nothing changes.
+* Coming from 7.1.1 or earlier, also follow [Updating from 7.1.1](#updating-from-711) of 7.1.2.
 
 ---
 
@@ -186,12 +210,36 @@ Tutte le modifiche rilevanti apportate a questo progetto saranno documentate in 
 ## [Non rilasciato]
 ### Aggiunte
 ### Modifiche
+### Correzioni
+### Modifiche Incompatibili
+
+---
+
+## [7.2.0] - 2026-12-12
+
+### Aggiunte
+
+* **Mirino video (nuovo):** un piccolo display rotondo opzionale montato sulla pistola come mirino. Mostra il gioco ingrandito intorno al punto in cui miri, come un vero cannocchiale, e tiene l'immagine dritta quando inclini la pistola. Si collega alla pistola con quattro fili (5V, GND, TX e RX), mostra lo stesso numero del giocatore della pistola, spegne il suo display insieme al display della pistola, e va in standby e si risveglia con la pistola. Funziona sia con la pistola sul cavo USB sia tramite il dongle. Fino a quattro mirini, uno per giocatore. Vedi [Scope](scope/README.md#versione-italiana).
+* **Scope Dongle (nuovo):** inserito nel computer, manda il video del gioco al mirino senza fili; mirino e Scope Dongle si abbinano da soli. Serve uno Scope Dongle per ogni mirino. Può essere una LILYGO T-Dongle-C5 già pronta oppure una Waveshare ESP32-C5-Zero. Vedi [Scope Dongle](scope_dongle/README.md#versione-italiana).
+* **OpenFIRE Scope Daemon (nuovo):** il programma gratuito per PC, per Windows, Linux e macOS, che manda il video del gioco ai mirini tramite gli Scope Dongle. Scaricalo ed eseguilo: [ultima release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
+* **Pin del mirino sulla lightgun (WebApp):** due nuovi pin in **Layout Scheda**, **UART TX SCOPE** e **UART RX SCOPE**, per collegare il mirino. Attraverso questi la pistola comunica al mirino il numero del giocatore, quanto è inclinata, e quando il suo display viene spento o lei va in standby. Vedi [Mirino video](lightgun/src/README.md#mirino-video).
+
+### Modifiche
+
 * **Più spazio in flash per il lightgun su schede da 4 MB (Waveshare ESP32-S3 Zero N4R2):** nuova tabella delle partizioni `gun_OF_4MB.csv` con un solo spazio per l'applicazione da 3,25 MB invece di due da 1,63 MB; il secondo non veniva mai usato, perché il firmware non si aggiorna via radio (OTA). LittleFS (impostazioni e profili di calibrazione), NVS e coredump restano nella stessa posizione e con la stessa dimensione, quindi aggiornando da una 7.1.x non si perde nulla. Il firmware in sé non cambia. Dongle e pedale da 4 MB restano su `default_OF_4MB.csv`.
 * **Piattaforma aggiornata (lightgun, dongle e pedale su ESP32-S3):** core Arduino per ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) invece della 3.3.13 (ESP-IDF 5.5.6). Le librerie non cambiano. Il firmware del lightgun cresce di circa 80 KB, soprattutto per le nuove librerie di crittografia e Wi-Fi di ESP-IDF 6: per questo il lightgun dello Zero N4R2 ha bisogno della nuova tabella delle partizioni qui sopra.
+
 ### Correzioni
+
 * **Risparmio energetico del pedale più robusto:** il pedale ora controlla che il sonno leggero parta davvero e, se non può partire, si sveglia come già fa la pistola; fra un sonno e l'altro lascia girare i task idle del sistema. Nell'uso normale non cambia nulla.
 * **Diagnostica radio sul display della pistola (`DEBUG_WIFI_ESPNOW`, solo firmware di debug):** l'ultimo valore RSSI non mostra più `--` per un istante quando arriva un pacchetto proprio mentre la riga viene aggiornata.
-### Modifiche Incompatibili
+
+### Aggiornamento dalla 7.1.2
+
+* Basta un aggiornamento normale: impostazioni, pin e profili di calibrazione vengono mantenuti, e non serve calibrare di nuovo.
+* Aggiorna lightgun, dongle e pedale: in questa release cambiano tutti e tre i firmware. Usa firmware di questa stessa release per lightgun, dongle, pedale, scope e Scope Dongle.
+* **Aggiungere un mirino:** segui la guida [Scope](scope/README.md#versione-italiana). Nella WebApp assegna due pin liberi a **UART TX SCOPE** e **UART RX SCOPE**, e incrocia TX e RX tra il mirino e la pistola (TX su RX, RX su TX). Senza mirino non cambia nulla.
+* Se arrivi dalla 7.1.1 o da una versione precedente, segui anche [Aggiornamento dalla 7.1.1](#aggiornamento-dalla-711) della 7.1.2.
 
 ---
 
