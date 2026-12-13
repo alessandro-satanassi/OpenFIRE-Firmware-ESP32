@@ -185,7 +185,7 @@ The **OpenFIRE Scope** is an optional round display mounted on the gun as a sigh
 
 1. **Wiring:** connect the scope to the gun with 4 wires: **5V** to 5V, **GND** to GND, the scope's **GPIO 10** (TX) to a free pin of the gun, and the scope's **GPIO 9** (RX) to another free pin. TX goes to RX and RX goes to TX.
 2. **Pins:** in **Board Layout**, assign **Scope UART RX** to the pin wired to the scope's GPIO 10, and **Scope UART TX** to the pin wired to the scope's GPIO 9. Save and restart the gun.
-3. **Use:** the scope works with the gun both on the USB cable and through the dongle. It shows the same player number as the gun (`P1`–`P4`, see [Multiple Guns and Multiplayer](#multiple-guns-and-multiplayer)), switches off its display when you switch off the gun's display, and goes to sleep and wakes up with the gun's standby.
+3. **Use:** the scope works with the gun both on the USB cable and through the dongle. It shows the same player number as the gun (`P1`–`P4`, see [Multiple Guns and Multiplayer](#multiple-guns-and-multiplayer)), and goes to sleep and wakes up with the gun's standby.
 4. **Video:** plug a Scope Dongle into the computer, then download the OpenFIRE Scope Daemon and run it: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 ## First-time Setup
@@ -645,7 +645,7 @@ L'**OpenFIRE Scope** è un display rotondo facoltativo montato sulla pistola com
 
 1. **Collegamento:** collega lo scope alla pistola con 4 fili: **5V** a 5V, **GND** a GND, il **GPIO 10** (TX) dello scope a un pin libero della pistola e il **GPIO 9** (RX) dello scope a un altro pin libero. TX va su RX e RX va su TX.
 2. **Pin:** in **Layout Scheda**, assegna **UART RX SCOPE** al pin collegato al GPIO 10 dello scope e **UART TX SCOPE** al pin collegato al GPIO 9 dello scope. Salva e riavvia la pistola.
-3. **Uso:** lo scope funziona sia con la pistola sul cavo USB sia tramite il dongle. Mostra lo stesso numero di giocatore della pistola (`P1`–`P4`, vedi [Più pistole e multigiocatore](#modifica-dell-id-usb-per-pistole-multiple-italiano)), spegne il display quando spegni il display della pistola, e va in standby e si risveglia insieme alla pistola.
+3. **Uso:** lo scope funziona sia con la pistola sul cavo USB sia tramite il dongle. Mostra lo stesso numero di giocatore della pistola (`P1`–`P4`, vedi [Più pistole e multigiocatore](#modifica-dell-id-usb-per-pistole-multiple-italiano)), e va in standby e si risveglia insieme alla pistola.
 4. **Video:** inserisci uno Scope Dongle nel computer, poi scarica l'OpenFIRE Scope Daemon ed eseguilo: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
 
 <a id="prima-configurazione-italiano"></a>

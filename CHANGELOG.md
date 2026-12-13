@@ -20,16 +20,16 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-* **Video scope (new):** an optional small round display mounted on the gun as a sight. It shows the game magnified around where you aim, like a real rifle scope, and keeps the image upright when you tilt the gun. It connects to the gun with four wires (5V, GND, TX and RX), shows the same player number as the gun, switches off its display together with the gun's display, and goes to standby and wakes up with the gun. It works with the gun both on the USB cable and through the dongle. Up to four scopes, one per player. See [Scope](scope/README.md#english-version).
+* **Video scope (new):** an optional small round display mounted on the gun as a sight. It shows the game magnified around where you aim, like a real rifle scope, and keeps the image upright when you tilt the gun. It connects to the gun with four wires (5V, GND, TX and RX), shows the same player number as the gun, and goes to standby and wakes up with the gun. It works with the gun both on the USB cable and through the dongle. Up to four scopes, one per player. See [Scope](scope/README.md#english-version).
 * **Scope Dongle (new):** plugged into the computer, it sends the game video to the scope without cables; scope and Scope Dongle pair by themselves. One Scope Dongle for each scope. It can be a ready-made LILYGO T-Dongle-C5 or a Waveshare ESP32-C5-Zero. See [Scope Dongle](scope_dongle/README.md#english-version).
 * **OpenFIRE Scope Daemon (new):** the free PC program, for Windows, Linux and macOS, that sends the game video to the scopes through the Scope Dongles. Download it and run it: [latest release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
-* **Scope pins on the lightgun (WebApp):** two new pins in **Board Layout**, **Scope UART TX** and **Scope UART RX**, to connect the scope. Through them the gun tells the scope its player number, how much the gun is tilted, and when its display is switched off or it goes to standby. See [Video scope](lightgun/src/README.md#video-scope).
+* **Scope pins on the lightgun (WebApp):** two new pins in **Board Layout**, **Scope UART TX** and **Scope UART RX**, to connect the scope. Through them the gun tells the scope its player number, how much the gun is tilted, and when it goes to standby. See [Video scope](lightgun/src/README.md#video-scope).
 
 ### Changed
 
 * **More flash space for the lightgun on 4 MB boards (Waveshare ESP32-S3 Zero N4R2):** new partition table `gun_OF_4MB.csv` with one application slot of 3.25 MB instead of two of 1.63 MB; the second slot was never used, because the firmware is not updated over the air. LittleFS (settings and calibration profiles), NVS and coredump keep the same position and size, so an update from 7.1.x keeps everything. The firmware itself is unchanged. The 4 MB dongle and pedal keep `default_OF_4MB.csv`.
 * **Platform updated (lightgun, dongle and pedal on ESP32-S3):** Arduino core for ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) instead of 3.3.13 (ESP-IDF 5.5.6). The lightgun firmware grows by about 80 KB, mostly because of the new cryptography and Wi-Fi libraries of ESP-IDF 6: this is why the Zero N4R2 lightgun needs the new partition table above.
-* Updated libraries: Adafruit TinyUSB 3.8.2 (lightgun, dongle and pedal), LovyanGFX 1.3.1 (lightgun and dongle), Adafruit GFX 2.0.0, Adafruit SSD1306 2.5.18 and Adafruit NeoPixel 1.15.6 (lightgun) and arduino-pico 6.5.0 (RP2040 boards).
+* Updated libraries: Adafruit TinyUSB 3.8.3 (lightgun, dongle and pedal), LovyanGFX 1.3.1 (lightgun and dongle), Adafruit GFX 2.0.1, Adafruit SSD1306 2.5.18 and Adafruit NeoPixel 1.16.0 (lightgun) and arduino-pico 6.5.0 (RP2040 boards).
 
 ### Fixed
 
@@ -220,16 +220,16 @@ Tutte le modifiche rilevanti apportate a questo progetto saranno documentate in 
 
 ### Aggiunte
 
-* **Mirino video (nuovo):** un piccolo display rotondo opzionale montato sulla pistola come mirino. Mostra il gioco ingrandito intorno al punto in cui miri, come un vero cannocchiale, e tiene l'immagine dritta quando inclini la pistola. Si collega alla pistola con quattro fili (5V, GND, TX e RX), mostra lo stesso numero del giocatore della pistola, spegne il suo display insieme al display della pistola, e va in standby e si risveglia con la pistola. Funziona sia con la pistola sul cavo USB sia tramite il dongle. Fino a quattro mirini, uno per giocatore. Vedi [Scope](scope/README.md#versione-italiana).
+* **Mirino video (nuovo):** un piccolo display rotondo opzionale montato sulla pistola come mirino. Mostra il gioco ingrandito intorno al punto in cui miri, come un vero cannocchiale, e tiene l'immagine dritta quando inclini la pistola. Si collega alla pistola con quattro fili (5V, GND, TX e RX), mostra lo stesso numero del giocatore della pistola, e va in standby e si risveglia con la pistola. Funziona sia con la pistola sul cavo USB sia tramite il dongle. Fino a quattro mirini, uno per giocatore. Vedi [Scope](scope/README.md#versione-italiana).
 * **Scope Dongle (nuovo):** inserito nel computer, manda il video del gioco al mirino senza fili; mirino e Scope Dongle si abbinano da soli. Serve uno Scope Dongle per ogni mirino. Può essere una LILYGO T-Dongle-C5 già pronta oppure una Waveshare ESP32-C5-Zero. Vedi [Scope Dongle](scope_dongle/README.md#versione-italiana).
 * **OpenFIRE Scope Daemon (nuovo):** il programma gratuito per PC, per Windows, Linux e macOS, che manda il video del gioco ai mirini tramite gli Scope Dongle. Scaricalo ed eseguilo: [ultima release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
-* **Pin del mirino sulla lightgun (WebApp):** due nuovi pin in **Layout Scheda**, **UART TX SCOPE** e **UART RX SCOPE**, per collegare il mirino. Attraverso questi la pistola comunica al mirino il numero del giocatore, quanto è inclinata, e quando il suo display viene spento o lei va in standby. Vedi [Mirino video](lightgun/src/README.md#mirino-video).
+* **Pin del mirino sulla lightgun (WebApp):** due nuovi pin in **Layout Scheda**, **UART TX SCOPE** e **UART RX SCOPE**, per collegare il mirino. Attraverso questi la pistola comunica al mirino il numero del giocatore, quanto è inclinata, e quando va in standby. Vedi [Mirino video](lightgun/src/README.md#mirino-video).
 
 ### Modifiche
 
 * **Più spazio in flash per il lightgun su schede da 4 MB (Waveshare ESP32-S3 Zero N4R2):** nuova tabella delle partizioni `gun_OF_4MB.csv` con un solo spazio per l'applicazione da 3,25 MB invece di due da 1,63 MB; il secondo non veniva mai usato, perché il firmware non si aggiorna via radio (OTA). LittleFS (impostazioni e profili di calibrazione), NVS e coredump restano nella stessa posizione e con la stessa dimensione, quindi aggiornando da una 7.1.x non si perde nulla. Il firmware in sé non cambia. Dongle e pedale da 4 MB restano su `default_OF_4MB.csv`.
 * **Piattaforma aggiornata (lightgun, dongle e pedale su ESP32-S3):** core Arduino per ESP32 4.0.0 (ESP-IDF 6.1.1, pioarduino 61.04.00) invece della 3.3.13 (ESP-IDF 5.5.6). Il firmware del lightgun cresce di circa 80 KB, soprattutto per le nuove librerie di crittografia e Wi-Fi di ESP-IDF 6: per questo il lightgun dello Zero N4R2 ha bisogno della nuova tabella delle partizioni qui sopra.
-* Librerie aggiornate: Adafruit TinyUSB 3.8.2 (lightgun, dongle e pedale), LovyanGFX 1.3.1 (lightgun e dongle), Adafruit GFX 2.0.0, Adafruit SSD1306 2.5.18 e Adafruit NeoPixel 1.15.6 (lightgun) e arduino-pico 6.5.0 (schede RP2040).
+* Librerie aggiornate: Adafruit TinyUSB 3.8.3 (lightgun, dongle e pedale), LovyanGFX 1.3.1 (lightgun e dongle), Adafruit GFX 2.0.1, Adafruit SSD1306 2.5.18 e Adafruit NeoPixel 1.16.0 (lightgun) e arduino-pico 6.5.0 (schede RP2040).
 
 ### Correzioni
 
