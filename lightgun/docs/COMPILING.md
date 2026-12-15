@@ -15,15 +15,17 @@
 - An Internet connection for the first build: PlatformIO downloads the ESP32 platform and the libraries listed in `platformio.ini`.
 
 ## Project layout
-The repository contains three separate PlatformIO projects, one per device, each with its own `platformio.ini`:
+The repository contains five separate PlatformIO projects, one per device, each with its own `platformio.ini`:
 
 | Folder | Device |
 | --- | --- |
 | `lightgun/` | the lightgun (it also builds and embeds the WebApp) |
 | `dongle/` | the USB receiver |
 | `pedal/` | the wireless pedal |
+| `scope/` | the video scope |
+| `scope_dongle/` | the Scope Dongle, the USB receiver of the scope video |
 
-`shared_boards/` holds the board definitions and partition tables, `shared_lib/` the libraries shared by the three projects. Opening `OpenFIRE.code-workspace` in VS Code shows all of them in one window.
+`shared_boards/` holds the board definitions and partition tables, `shared_lib/` the libraries shared by the projects. Opening `OpenFIRE.code-workspace` in VS Code shows all of them in one window.
 
 ## Choosing the board
 Each project has one environment per supported board. Pick it in the PlatformIO toolbar, or set `default_envs` at the top of `platformio.ini`.
@@ -40,6 +42,8 @@ Each project has one environment per supported board. Pick it in the PlatformIO 
 
 Choose the exact flash/PSRAM variant of your board, as explained in [Which board variant do I have?](../README.md#board-variant). The lightgun project also has environments for the Raspberry Pi Pico family (`rpipico`, `rpipicow`, `rpipico2`, `rpipico2w`): they build a wired-only firmware, without the wireless features.
 
+The scope has one environment, `WAVESHARE_ESP32_C5_ZERO_N4`; the Scope Dongle has `WAVESHARE_ESP32_C5_ZERO_N4` and `LILYGO_T_DONGLE_C5`.
+
 ## Building and uploading
 In VS Code use the PlatformIO **Build** and **Upload** buttons. From the command line, inside the device folder:
 
@@ -50,7 +54,7 @@ pio run -e WAVESHARE_ESP32_S3_PICO -t upload    # build and upload through the b
 pio run -e WAVESHARE_ESP32_S3_PICO -t erase     # erase the whole flash (clean installation)
 ```
 
-Uploading keeps the settings saved in the gun; erase first for a clean installation. If the board does not enter update mode by itself, use its BOOT/RESET buttons (on a lightgun already running 7.0.0 or later you can also start it holding **Trigger + A**).
+Uploading keeps the settings saved in the gun; erase first for a clean installation. If the board does not enter update mode by itself, use its BOOT/RESET buttons (on a lightgun already running 7.0.0 or later you can also start it holding **Trigger + A**). If the OpenFIRE Scope Daemon is running, first choose **Suspend (release the ports)** in the menu of its icon.
 
 ## The WebApp inside the lightgun
 Every lightgun build runs `scripts/pack_webapp.py`, which rebuilds the WebApp from `webapp/` and embeds it in the firmware (`include/web_assets.h`), the version served by the offline WebApp mode. The same build also writes the published WebApp of this firmware to `dist/site` and the home page of the site to `dist/launcher`. The first time a board picture needs compressing, the build installs Pillow in PlatformIO's Python. Details are in [webapp/README.md](../webapp/README.md).
@@ -82,15 +86,17 @@ Every lightgun build runs `scripts/pack_webapp.py`, which rebuilds the WebApp fr
 - Una connessione Internet per la prima compilazione: PlatformIO scarica la piattaforma ESP32 e le librerie elencate in `platformio.ini`.
 
 ## Struttura del progetto
-Il repository contiene tre progetti PlatformIO separati, uno per dispositivo, ognuno con il proprio `platformio.ini`:
+Il repository contiene cinque progetti PlatformIO separati, uno per dispositivo, ognuno con il proprio `platformio.ini`:
 
 | Cartella | Dispositivo |
 | --- | --- |
 | `lightgun/` | la lightgun (compila e incorpora anche la WebApp) |
 | `dongle/` | il ricevitore USB |
 | `pedal/` | il pedale wireless |
+| `scope/` | il mirino video (scope) |
+| `scope_dongle/` | lo Scope Dongle, il ricevitore USB del video del mirino |
 
-`shared_boards/` contiene le definizioni delle schede e le tabelle delle partizioni, `shared_lib/` le librerie comuni ai tre progetti. Aprendo `OpenFIRE.code-workspace` in VS Code li vedi tutti in un'unica finestra.
+`shared_boards/` contiene le definizioni delle schede e le tabelle delle partizioni, `shared_lib/` le librerie comuni ai progetti. Aprendo `OpenFIRE.code-workspace` in VS Code li vedi tutti in un'unica finestra.
 
 ## Scegliere la scheda
 Ogni progetto ha un ambiente (environment) per ogni scheda supportata. Sceglilo nella barra di PlatformIO, oppure imposta `default_envs` all'inizio di `platformio.ini`.
@@ -107,6 +113,8 @@ Ogni progetto ha un ambiente (environment) per ogni scheda supportata. Sceglilo 
 
 Scegli la variante flash/PSRAM esatta della tua scheda, come spiegato in [Quale variante di scheda ho?](../README.md#variante-scheda). Il progetto lightgun ha anche ambienti per la famiglia Raspberry Pi Pico (`rpipico`, `rpipicow`, `rpipico2`, `rpipico2w`): producono un firmware solo via cavo, senza le funzioni wireless.
 
+Il mirino ha un solo ambiente, `WAVESHARE_ESP32_C5_ZERO_N4`; lo Scope Dongle ha `WAVESHARE_ESP32_C5_ZERO_N4` e `LILYGO_T_DONGLE_C5`.
+
 ## Compilare e caricare
 In VS Code usa i pulsanti **Build** e **Upload** di PlatformIO. Da riga di comando, dentro la cartella del dispositivo:
 
@@ -117,7 +125,7 @@ pio run -e WAVESHARE_ESP32_S3_PICO -t upload    # compila e carica dalla porta U
 pio run -e WAVESHARE_ESP32_S3_PICO -t erase     # cancella tutta la flash (installazione pulita)
 ```
 
-Il caricamento conserva le impostazioni salvate nella pistola; per un'installazione pulita cancella prima la flash. Se la scheda non entra da sola in modalità aggiornamento, usa i suoi pulsanti BOOT/RESET (su una lightgun che esegue già la 7.0.0 o successiva puoi anche avviarla tenendo premuti **Grilletto + A**).
+Il caricamento conserva le impostazioni salvate nella pistola; per un'installazione pulita cancella prima la flash. Se la scheda non entra da sola in modalità aggiornamento, usa i suoi pulsanti BOOT/RESET (su una lightgun che esegue già la 7.0.0 o successiva puoi anche avviarla tenendo premuti **Grilletto + A**). Se l'OpenFIRE Scope Daemon è in esecuzione, scegli prima **Sospendi (rilascia le porte)** nel menu della sua icona.
 
 ## La WebApp dentro la lightgun
 Ogni compilazione della lightgun esegue `scripts/pack_webapp.py`, che ricostruisce la WebApp da `webapp/` e la incorpora nel firmware (`include/web_assets.h`): è la versione servita dalla modalità WebApp offline. La stessa compilazione scrive anche la WebApp pubblicata di questo firmware in `dist/site` e la pagina iniziale del sito in `dist/launcher`. La prima volta che un'immagine di scheda va compressa, la compilazione installa Pillow nel Python di PlatformIO. I dettagli sono in [webapp/README.md](../webapp/README.md).

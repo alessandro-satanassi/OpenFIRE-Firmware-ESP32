@@ -225,7 +225,7 @@ The script will guide you through the installation and automatically search for 
 ---
 
 #### Compatibility
-Compatibility between **lightgun**, **dongle**, **pedal**, **scope**, and **scope dongle** is guaranteed using the firmware listed above.
+Compatibility between **lightgun**, **dongle**, **pedal**, **scope**, and **scope dongle** is guaranteed using the firmware listed above. The scope also needs the **OpenFIRE Scope Daemon** on the PC: download and run the [latest release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
 
 Configure the lightgun with the official **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=en)** using Chrome or Edge on a computer, or with the integrated offline WebApp. Configuration Apps for earlier firmware are not compatible with the new configuration protocol.
 
@@ -458,7 +458,7 @@ Lo script ti guiderà nell'installazione e cercherà automaticamente la porta se
 ---
 
 #### Compatibilità
-La compatibilità tra **lightgun**, **dongle**, **pedal**, **scope** e **scope dongle** è garantita utilizzando i firmware sopra elencati.
+La compatibilità tra **lightgun**, **dongle**, **pedal**, **scope** e **scope dongle** è garantita utilizzando i firmware sopra elencati. Il mirino richiede anche l'**OpenFIRE Scope Daemon** sul PC: scarica ed esegui l'[ultima release](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest).
 
 Configura la lightgun con la **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it)** ufficiale usando Chrome o Edge su computer, oppure con la WebApp offline integrata. Le App di configurazione dei firmware precedenti non sono compatibili con il nuovo protocollo di configurazione.
 

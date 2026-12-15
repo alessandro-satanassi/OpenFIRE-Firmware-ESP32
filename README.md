@@ -44,6 +44,12 @@
   <a href="https://youtu.be/WzNxs4hhthE"><img src="https://img.youtube.com/vi/WzNxs4hhthE/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 5" width="260"></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://youtu.be/iUZgzfO9I_s"><img src="https://img.youtube.com/vi/iUZgzfO9I_s/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 6" width="260"></a>
+  <br><br>
+  <a href="https://youtu.be/bdQbaTVNmfU"><img src="https://img.youtube.com/vi/bdQbaTVNmfU/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 7" width="260"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://youtu.be/eRIPmMzM6B4"><img src="https://img.youtube.com/vi/eRIPmMzM6B4/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 8" width="260"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://youtu.be/YSaIMwNO9v8"><img src="https://img.youtube.com/vi/YSaIMwNO9v8/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 9" width="260"></a>
 </p>
 
 ---
@@ -85,7 +91,7 @@ This repository is a port of the [OpenFIRE firmware](https://github.com/TeamOpen
 - **Wireless play through a dongle:** instead of Bluetooth, the gun talks to a small dongle plugged into the computer over **ESP-NOW**, the ESP32's own radio protocol. The gun keeps the same responsiveness and behaviour as when it is connected by cable.
 - **Refined tracking for the Square and Diamond layouts:** less jitter, better handling of a tilted gun and more tolerance when an emitter briefly disappears from view, for a steadier pointer, accurate up to the screen edges and over a wider range of distances.
 - **Configuration in the browser:** the gun is configured with the **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=en)** instead of the original App.
-- **Video scope:** an optional round display mounted on the gun as a sight, which shows the game magnified around the aim point ([scope guide](scope/README.md#english-version)).
+- **Video scope:** an optional round display mounted on the gun as a sight, which shows the game magnified around the aim point ([scope guide](scope/README.md#english-version)). A ready-to-print enclosure is available: [OpenFIRE-Scope-3D](https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-english).
 
 <a id="getting-started"></a>
 
@@ -365,6 +371,12 @@ The official firmware downloads are **free of charge**; you do not need to buy a
   <a href="https://youtu.be/WzNxs4hhthE"><img src="https://img.youtube.com/vi/WzNxs4hhthE/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 5" width="260"></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://youtu.be/iUZgzfO9I_s"><img src="https://img.youtube.com/vi/iUZgzfO9I_s/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 6" width="260"></a>
+  <br><br>
+  <a href="https://youtu.be/SfQCSuYQOSA"><img src="https://img.youtube.com/vi/SfQCSuYQOSA/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 7" width="260"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://youtu.be/jKPUAKSfPyU"><img src="https://img.youtube.com/vi/jKPUAKSfPyU/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 8" width="260"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://youtu.be/YSaIMwNO9v8"><img src="https://img.youtube.com/vi/YSaIMwNO9v8/maxresdefault.jpg" alt="OpenFIRE ESP32 Video Showcase 9" width="260"></a>
 </p>
 
 ---
@@ -406,7 +418,7 @@ Questo repository è il porting del [firmware OpenFIRE](https://github.com/TeamO
 - **Gioco senza fili tramite un dongle:** invece del Bluetooth, la pistola comunica con un piccolo dongle inserito nel computer tramite **ESP-NOW**, il protocollo radio dell'ESP32. La pistola mantiene la stessa reattività e lo stesso comportamento di quando è collegata via cavo.
 - **Tracciamento affinato per i layout Square e Diamond:** meno tremolio, migliore gestione della pistola inclinata e più tolleranza quando un emettitore sparisce per un attimo dalla vista, per un puntatore più stabile, preciso fino ai bordi dello schermo e su una gamma di distanze più ampia.
 - **Configurazione nel browser:** la pistola si configura con la **[WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it)** invece che con l'App originale.
-- **Mirino video:** un display rotondo facoltativo montato sulla pistola come mirino, che mostra il gioco ingrandito intorno al punto di mira ([guida dello scope](scope/README.md#versione-italiana)).
+- **Mirino video:** un display rotondo facoltativo montato sulla pistola come mirino, che mostra il gioco ingrandito intorno al punto di mira ([guida dello scope](scope/README.md#versione-italiana)). È disponibile una custodia pronta da stampare: [OpenFIRE-Scope-3D](https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-italiano).
 
 <a id="primi-passi"></a>
 

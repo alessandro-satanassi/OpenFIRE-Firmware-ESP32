@@ -16,7 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [7.2.0] - 2026-12-12
+## [7.2.0] - 2026-12-16
 
 ### Added
 
@@ -216,7 +216,7 @@ Tutte le modifiche rilevanti apportate a questo progetto saranno documentate in 
 
 ---
 
-## [7.2.0] - 2026-12-12
+## [7.2.0] - 2026-12-16
 
 ### Aggiunte
 

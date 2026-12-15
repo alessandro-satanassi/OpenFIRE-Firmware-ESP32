@@ -22,7 +22,7 @@
 
 The **Scope** is the electronic sniper sight mounted directly on top of your OpenFIRE lightgun. It shows a live zoomed-in view of what you are aiming at (like *Silent Scope* and similar arcade games) on a crisp **1.28-inch round colour display**, up to 60 frames per second, completely wirelessly over **Wi-Fi 6 at 5 GHz**.
 
-Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the display on/off and **battery standby (light sleep)** state of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
+Inside the gun, the Scope connects to the lightgun's ESP32-S3 with just a few wires: it automatically learns which player you are (`P1`–`P4`), follows the **battery standby (light sleep)** of the gun, and receives the gun's tilt (roll) angle so the image inside the scope **rotates in real time to keep the horizon level** when you tilt the lightgun.
 
 > [!NOTE]
 > To receive video from your PC, the Scope works together with a **[Scope Dongle](../scope_dongle/README.md)** plugged into the computer and the **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon)** software running on the PC (one Scope Dongle per scope, up to 4 players). Download the daemon and run it on the PC: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
@@ -72,6 +72,19 @@ The Scope communicates with the lightgun's ESP32-S3 over a simple serial link (U
 
 > [!IMPORTANT]
 > **Remember to cross TX and RX** (Scope `GPIO 10` goes to Lightgun `RX`; Scope `GPIO 9` goes to Lightgun `TX`) and always connect **GND** between the two boards. On the Lightgun side, assign the two free pins you chose for `Scope UART TX` and `Scope UART RX` in the [OpenFIRE WebApp](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=en).
+
+### 3D-Printed Enclosure (OpenFIRE-Scope-3D)
+
+<p align="center">
+  <a href="https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-english"><img src="https://raw.githubusercontent.com/alessandro-satanassi/OpenFIRE-Scope-3D/main/images/photo_front_left.jpg" width="420" alt="OpenFIRE-Scope-3D printed scope enclosure"></a>
+</p>
+
+If you do not want to design your own case, **[OpenFIRE-Scope-3D](https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-english)** is a ready-to-print scope enclosure for this build, with a Picatinny rail mount: plates ready to slice (3MF), STL files, the FreeCAD project to customise it, and a step-by-step printing and assembly guide. Besides the two components above it needs:
+* a **SS12D00G3** micro slide switch, to switch the scope on and off;
+* a **4-pin magnetic pogo-pin connector** (optional), for the four wires to the gun;
+* **M3** screws, nuts and heat-set inserts (full list in the project).
+
+The display seat is sized for the **7-pin GC9A01** module with straight male header. You are free to modify the enclosure or build your own.
 
 ---
 
@@ -168,7 +181,7 @@ For technical support and to join the discussion, see the [Community & Support s
 
 Lo **Scope** è il mirino elettronico da montare direttamente sopra la tua lightgun OpenFIRE. Mostra in tempo reale la vista ingrandita del punto che stai mirando (come in *Silent Scope* e giochi arcade simili) su un nitido **display rotondo a colori da 1,28 pollici**, fino a 60 fotogrammi al secondo, completamente senza fili via **Wi-Fi 6 a 5 GHz**.
 
-All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo stato di accensione/spegnimento del display e lo **standby a batteria (light sleep)** della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
+All'interno della pistola, lo Scope si collega all'ESP32-S3 della lightgun con pochi fili: riceve automaticamente il numero del giocatore (`P1`–`P4`), segue lo **standby a batteria (light sleep)** della pistola e legge l'inclinazione (roll) della lightgun così da **ruotare l'immagine nel mirino in tempo reale mantenendo l'orizzonte sempre in piano**.
 
 > [!NOTE]
 > Per ricevere il video dal PC, lo Scope lavora insieme a uno **[Scope Dongle](../scope_dongle/README.md#versione-italiana)** collegato al computer e al programma **[OpenFIRE Scope Daemon](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon#versione-italiana)** in esecuzione sul PC (uno Scope Dongle per ogni mirino, fino a 4 giocatori). Scarica il demone ed eseguilo sul PC: **[https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest](https://github.com/alessandro-satanassi/OpenFIRE-Scope-Daemon/releases/latest)**.
@@ -218,6 +231,19 @@ Lo Scope dialoga con l'ESP32-S3 della lightgun tramite una semplice seriale (UAR
 
 > [!IMPORTANT]
 > **Ricorda di incrociare TX e RX** (`GPIO 10` dello Scope va su `RX` della Lightgun; `GPIO 9` dello Scope va su `TX` della Lightgun) e collega sempre il **GND** tra le due schede. Lato Lightgun, imposta i due pin liberi che hai scelto per `UART TX SCOPE` e `UART RX SCOPE` tramite la [WebApp OpenFIRE](https://alessandro-satanassi.github.io/OpenFIRE-ESP32-WebApp/?lang=it).
+
+### Custodia stampabile in 3D (OpenFIRE-Scope-3D)
+
+<p align="center">
+  <a href="https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-italiano"><img src="https://raw.githubusercontent.com/alessandro-satanassi/OpenFIRE-Scope-3D/main/images/photo_front_left.jpg" width="420" alt="Custodia del mirino OpenFIRE-Scope-3D stampata"></a>
+</p>
+
+Se non vuoi progettare una custodia tua, **[OpenFIRE-Scope-3D](https://github.com/alessandro-satanassi/OpenFIRE-Scope-3D#-italiano)** è una custodia per il mirino pronta da stampare, con attacco per slitta Picatinny: piatti pronti per lo slicer (3MF), file STL, il progetto FreeCAD per personalizzarla e una guida passo passo di stampa e montaggio. Oltre ai due componenti qui sopra servono:
+* un microinterruttore a slitta **SS12D00G3**, per accendere e spegnere il mirino;
+* un **connettore magnetico pogo a 4 pin** (facoltativo), per i quattro fili verso la pistola;
+* viti, dadi e inserti a caldo **M3** (elenco completo nel progetto).
+
+La sede del display è pensata per il modulo **GC9A01 a 7 pin** con pin maschi dritti. Sei libero di modificare la custodia o di costruirne una tua.
 
 ---
 

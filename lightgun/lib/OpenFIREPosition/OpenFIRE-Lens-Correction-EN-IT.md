@@ -324,7 +324,7 @@ All trigonometric and optical calculations in this document are **offline calcul
 
 ### 12. Refinement from the WebApp (Settings → Camera → "Refine lens...")
 
-Since 7.1.x the measurement of section 11 can be done by the user, with the gun itself, without known angles. The values found belong to the **camera**, not to a profile.
+The measurement of section 11 can also be done by the user, with the gun itself, without known angles. The values found belong to the **camera**, not to a profile.
 
 **Storage.** Three settings, `CamLensK1`, `CamLensK2` and `CamLensFocal`, hold the float bits of the refined values; `0xFFFFFFFF` (`OF_Const::lensValueUnset`) means "use the record of the camera". `OpenFIRE_Camera::Select()` copies the record of the selected camera into a runtime copy and `ApplyLensSettings()` overwrites only what is set and valid:
 
@@ -661,7 +661,7 @@ Tutti i calcoli trigonometrici e ottici di questo documento sono **calcoli fuori
 
 ### 12. Affinamento dalla WebApp (Impostazioni → Camera → "Affina lente...")
 
-Dalla 7.1.x la misura del paragrafo 11 può farla l'utente, con la pistola stessa, senza angoli noti. I valori trovati appartengono alla **cam**, non a un profilo.
+La misura del paragrafo 11 può farla anche l'utente, con la pistola stessa, senza angoli noti. I valori trovati appartengono alla **cam**, non a un profilo.
 
 **Memorizzazione.** Tre impostazioni, `CamLensK1`, `CamLensK2` e `CamLensFocal`, contengono i bit float dei valori affinati; `0xFFFFFFFF` (`OF_Const::lensValueUnset`) vuol dire "usa il record della cam". `OpenFIRE_Camera::Select()` copia il record della cam scelta in una copia di lavoro e `ApplyLensSettings()` sovrascrive solo ciò che è impostato e valido:
 
