@@ -529,7 +529,7 @@ jobs:
           mv "./downloaded_firmware/OpenFIRE-LIGHTGUN-${{ matrix.boards.name }}.bin" "./staging_dir/firmware.bin"
       - shell: bash 
         run: |
-          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; powershell -NoProfile -Command "Expand-Archive -Path esptool_archive.zip -DestinationPath esptool_unzipped -Force"; cp "esptool_unzipped/${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" staging_dir/; fi
           if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
           if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
       - shell: bash 
@@ -603,7 +603,7 @@ jobs:
           mv ./downloaded_firmware/OpenFIRE-DONGLE-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
       - shell: bash 
         run: |
-          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; powershell -NoProfile -Command "Expand-Archive -Path esptool_archive.zip -DestinationPath esptool_unzipped -Force"; cp "esptool_unzipped/${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" staging_dir/; fi
           if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
           if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
       - shell: bash 
@@ -663,7 +663,7 @@ jobs:
           mv ./downloaded_firmware/OpenFIRE-PEDAL-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
       - shell: bash 
         run: |
-          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; powershell -NoProfile -Command "Expand-Archive -Path esptool_archive.zip -DestinationPath esptool_unzipped -Force"; cp "esptool_unzipped/${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" staging_dir/; fi
           if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
           if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
       - shell: bash 
@@ -719,7 +719,7 @@ jobs:
           mv ./downloaded_firmware/OpenFIRE-SCOPE-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
       - shell: bash 
         run: |
-          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; powershell -NoProfile -Command "Expand-Archive -Path esptool_archive.zip -DestinationPath esptool_unzipped -Force"; cp "esptool_unzipped/${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" staging_dir/; fi
           if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
           if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
       - shell: bash 
@@ -776,7 +776,7 @@ jobs:
           mv ./downloaded_firmware/OpenFIRE-SCOPE_DONGLE-${{ matrix.boards.name }}.bin ./staging_dir/firmware.bin
       - shell: bash 
         run: |
-          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; unzip -j esptool_archive.zip "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" -d staging_dir; fi
+          if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "zip" ]]; then curl -L -o esptool_archive.zip "${{ matrix.os_config.esptool_url }}"; powershell -NoProfile -Command "Expand-Archive -Path esptool_archive.zip -DestinationPath esptool_unzipped -Force"; cp "esptool_unzipped/${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}" staging_dir/; fi
           if [[ "${{ matrix.os_config.esptool_tipo_file }}" == "tar.gz" ]]; then curl -L -o esptool_archive.tar.gz "${{ matrix.os_config.esptool_url }}"; tar -xzf esptool_archive.tar.gz -C staging_dir --strip-components=1 "${{ matrix.os_config.esptool_path_in_zip }}${{ matrix.os_config.esptool_filename_in_zip }}"; fi
           if [[ "${{ matrix.os_config.name }}" == "linux-amd-64bit" || "${{ matrix.os_config.name }}" == "macos-64bit" ]]; then chmod +x "staging_dir/${{ matrix.os_config.esptool_filename_in_zip }}"; fi
       - shell: bash 
