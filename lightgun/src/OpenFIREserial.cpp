@@ -653,7 +653,7 @@ void OF_Serial::SerialProcessing()
                         if(FW_Common::OLED.lifeBar) {
                             if(serialLifeCount > FW_Common::dispMaxLife)
                                 FW_Common::dispMaxLife = serialLifeCount;
-                            FW_Common::dispLifePercentage = (100 * serialLifeCount) / FW_Common::dispMaxLife; // Calculate the Life % to show 
+                            FW_Common::dispLifePercentage = FW_Common::dispMaxLife ? (100 * serialLifeCount) / FW_Common::dispMaxLife : 0; // Calculate the Life % to show 
                         }
                         serialDisplayChange = true;
                     }
