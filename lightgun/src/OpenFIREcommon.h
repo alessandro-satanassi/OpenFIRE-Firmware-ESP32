@@ -266,10 +266,6 @@ public:
     static inline ExtDisplay OLED;
     // Selector for which option in the simple pause menu you're scrolled on.
     static inline uint8_t pauseModeSelection = 0;
-    #ifdef MAMEHOOKER
-    static inline uint16_t dispMaxLife = 0; 			                 // Max value for life in lifebar mode (100%)
-    static inline uint16_t dispLifePercentage = 0; 		             // Actual value to show in lifebar mode #%
-    #endif // MAMEHOOKER
     #endif // USES_DISPLAY
 };
 

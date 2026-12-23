@@ -87,10 +87,14 @@ public:
     void SaveScreen(const int &status);
 
     /// @brief Update main screen ammo glyphs
-    void PrintAmmo(const uint &ammo);
+    void PrintAmmo(uint ammo, bool unitsOnly = false);
 
     /// @brief Update main screen life glyphs
-    void PrintLife(const uint &life);
+    void PrintLife(uint life);
+
+    void BeginHud();
+    void EndHud();
+    void SendTile();
 
     enum ScreenMode_e {
         Screen_None = -1,
@@ -141,6 +145,24 @@ public:
     bool mister = false;
 
 private:
+    bool composingHud = false;
+    void DirtyHud(int x, int y, int w, int h);
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    static constexpr int tileWidth = 32, tileHeight = 8;
+    static constexpr int tileCols = (SCREEN_WIDTH + tileWidth - 1) / tileWidth;
+    static constexpr int tileRows = (SCREEN_HEIGHT + tileHeight - 1) / tileHeight;
+    static_assert(tileCols * tileRows <= 32, "Increase HUD tile size for this panel");
+    lgfx::LGFX_Sprite hudImage;
+    uint32_t dirtyTiles = 0;
+    uint8_t nextTile = 0;
+    bool hudTried = false;
+    lgfx::LovyanGFX *HudSurface() {
+        if(composingHud && hudImage.getBuffer()) return &hudImage;
+        return display;
+    }
+    #else
+    auto HudSurface() { return display; }
+    #endif
     int screenState = Screen_None;
 
     // Radius-1 points cover five pixels. Save only their original background bits.
@@ -152,12 +174,6 @@ private:
     IRPointBackground_t irOverlay[4] = {};
     uint8_t irOverlayValid = 0;
     void DrawVisibleIROverlay(const int32_t *pointX, const int32_t *pointY);
-
-    bool ammoEmpty = false;
-    bool lifeEmpty = false;
-
-    uint currentAmmo;
-    uint currentLife;
 
     #define OLED_IDLEUPD_INTERVAL 5000
     #define OLED_TEMPUPD_INTERVAL 750

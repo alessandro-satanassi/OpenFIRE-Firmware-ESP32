@@ -110,6 +110,12 @@ bool ExtDisplay::Begin()
 
 void ExtDisplay::Stop()
 {
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    dirtyTiles = 0;
+    hudTried = false;
+    hudImage.deleteSprite();
+    hudImage.deletePalette();
+    #endif
     irOverlayValid = 0;
     if(display != nullptr) {
         #ifdef ARDUINO_ARCH_ESP32
@@ -172,34 +178,92 @@ void ExtDisplay::TopPanelUpdate(const char *textPrefix, const char *profText)
     }
 }
 
+// Owned by the display task. The driver sees only a clipped image through
+// its public API. The profile/temperature band is never part of a HUD tile.
+void ExtDisplay::BeginHud()
+{
+    composingHud = true;
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    if(display && !hudTried) {
+        hudTried = true;
+        hudImage.setColorDepth(1);
+        if(!hudImage.createSprite(SCREEN_WIDTH, SCREEN_HEIGHT) || !hudImage.getPalette()) {
+            hudImage.deleteSprite();
+            hudImage.deletePalette();
+        }
+    }
+    #endif
+}
+
+void ExtDisplay::EndHud()
+{
+    composingHud = false;
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    if(hudImage.getBuffer()) return;
+    #endif
+    if(display) display->display();
+}
+
+void ExtDisplay::DirtyHud(int x, int y, int w, int h)
+{
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    if(!hudImage.getBuffer() || w <= 0 || h <= 0) return;
+    for(int row = y / tileHeight; row <= (y + h - 1) / tileHeight && row < tileRows; ++row)
+        for(int col = x / tileWidth; col <= (x + w - 1) / tileWidth && col < tileCols; ++col)
+            dirtyTiles |= uint32_t(1) << (row * tileCols + col);
+    #else
+    (void)x; (void)y; (void)w; (void)h;
+    #endif
+}
+
+void ExtDisplay::SendTile()
+{
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    if(!dirtyTiles || !display) return;
+    // Round robin, including when a counter changes faster than I2C.
+    constexpr unsigned count = tileCols * tileRows;
+    unsigned i = nextTile;
+    while(!(dirtyTiles & (uint32_t(1) << i))) i = (i + 1) % count;
+    nextTile = (i + 1) % count;
+    int32_t x, y, w, h;
+    display->getClipRect(&x, &y, &w, &h);
+    display->setClipRect((i % tileCols) * tileWidth, (i / tileCols) * tileHeight, tileWidth, tileHeight);
+    hudImage.pushSprite(display, 0, 0);
+    display->setClipRect(x, y, w, h);
+    dirtyTiles &= ~(uint32_t(1) << i);
+    #endif
+}
+
+
 void ExtDisplay::ScreenModeChange(const int &screenMode, const bool &isAnalog)
 {
     // The new screen replaces the background; do not restore pixels from the old one.
     irOverlayValid = 0;
+    #if defined(USE_LOVYAN_GFX) && !defined(OPENFIRE_HUD_DIRECT)
+    if(!composingHud) dirtyTiles = 0;
+    #endif
     if(display != nullptr) {
+        auto *canvas = HudSurface();
+        if(composingHud) DirtyHud(0, 16, SCREEN_WIDTH, SCREEN_HEIGHT - 16);
         idleTimeStamp = millis();
-        display->fillRect(0, 16, 128, 48, BLACK);
+        canvas->fillRect(0, 16, 128, 48, BLACK);
         #ifdef DEBUG_WIFI_ESPNOW
         dbgWifiScreenRedrawn = true;
         #endif // DEBUG_WIFI_ESPNOW
-        if(screenState >= Screen_Mamehook_Single &&
-           screenMode == Screen_Normal) {
-            currentAmmo = 0, currentLife = 0;
-        }
         screenState = screenMode;
-        display->setTextColor(WHITE, BLACK);
+        canvas->setTextColor(WHITE, BLACK);
         switch(screenMode) {
           case Screen_Normal:
-            if(mister) display->drawBitmap(48, 23, misterIco, MISTERKUN_WIDTH, MISTERKUN_HEIGHT, WHITE);
+            if(mister) canvas->drawBitmap(48, 23, misterIco, MISTERKUN_WIDTH, MISTERKUN_HEIGHT, WHITE);
             else {
                 #ifdef ARDUINO_ARCH_ESP32
-                if(TinyUSBDevices.onBattery) { display->drawBitmap(2, 46, wifiConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+                if(TinyUSBDevices.onBattery) { canvas->drawBitmap(2, 46, wifiConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
                 #else //rp2040
-                if(TinyUSBDevices.onBattery) { display->drawBitmap(2, 46, btConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+                if(TinyUSBDevices.onBattery) { canvas->drawBitmap(2, 46, btConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
                 #endif
-                else { display->drawBitmap(2, 46, usbConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
-                if(isAnalog) { display->drawBitmap(108, 49, gamepadIco, GAMEPAD_WIDTH, GAMEPAD_HEIGHT, WHITE); }
-                else { display->drawBitmap(109, 48, mouseIco, MOUSE_WIDTH, MOUSE_HEIGHT, WHITE); }
+                else { canvas->drawBitmap(2, 46, usbConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+                if(isAnalog) { canvas->drawBitmap(108, 49, gamepadIco, GAMEPAD_WIDTH, GAMEPAD_HEIGHT, WHITE); }
+                else { canvas->drawBitmap(109, 48, mouseIco, MOUSE_WIDTH, MOUSE_HEIGHT, WHITE); }
             }
             break;
           case Screen_None:
@@ -245,34 +309,29 @@ void ExtDisplay::ScreenModeChange(const int &screenMode, const bool &isAnalog)
             break;
           case Screen_Mamehook_Single:
             #ifdef ARDUINO_ARCH_ESP32  
-            if(TinyUSBDevices.onBattery) { display->drawBitmap(2, 46, wifiConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+            if(TinyUSBDevices.onBattery) { canvas->drawBitmap(2, 46, wifiConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
             #else //rp2040
-            if(TinyUSBDevices.onBattery) { display->drawBitmap(2, 46, btConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+            if(TinyUSBDevices.onBattery) { canvas->drawBitmap(2, 46, btConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
             #endif
-            else { display->drawBitmap(2, 46, usbConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
-            if(isAnalog) { display->drawBitmap(108, 49, gamepadIco, GAMEPAD_WIDTH, GAMEPAD_HEIGHT, WHITE); }
-            else { display->drawBitmap(109, 48, mouseIco, MOUSE_WIDTH, MOUSE_HEIGHT, WHITE); }
+            else { canvas->drawBitmap(2, 46, usbConnectIco, CONNECTION_WIDTH, CONNECTION_HEIGHT, WHITE); }
+            if(isAnalog) { canvas->drawBitmap(108, 49, gamepadIco, GAMEPAD_WIDTH, GAMEPAD_HEIGHT, WHITE); }
+            else { canvas->drawBitmap(109, 48, mouseIco, MOUSE_WIDTH, MOUSE_HEIGHT, WHITE); }
             if(serialDisplayType == ScreenSerial_Life && lifeBar) {
-              display->drawBitmap(52, 23, lifeBarBanner, LIFEBAR_BANNER_WIDTH, LIFEBAR_BANNER_HEIGHT, WHITE);
-              display->drawBitmap(11, 35, lifeBarLarge, LIFEBAR_LARGE_WIDTH, LIFEBAR_LARGE_HEIGHT, WHITE);
-              PrintLife(currentLife);
-            } else if(serialDisplayType == ScreenSerial_Ammo) {
-              PrintAmmo(currentAmmo);
-            } else {
-              display->drawBitmap(0, 17, mamehookIco, MAMEHOOK_WIDTH, MAMEHOOK_HEIGHT, WHITE);
+              canvas->drawBitmap(52, 23, lifeBarBanner, LIFEBAR_BANNER_WIDTH, LIFEBAR_BANNER_HEIGHT, WHITE);
+              canvas->drawBitmap(11, 35, lifeBarLarge, LIFEBAR_LARGE_WIDTH, LIFEBAR_LARGE_HEIGHT, WHITE);
+            } else if(serialDisplayType != ScreenSerial_Ammo) {
+              canvas->drawBitmap(0, 17, mamehookIco, MAMEHOOK_WIDTH, MAMEHOOK_HEIGHT, WHITE);
             }
             break;
           case Screen_Mamehook_Dual:
-            display->drawBitmap(63, 16, dividerLine, DIVIDER_WIDTH, DIVIDER_HEIGHT, WHITE);
+            canvas->drawBitmap(63, 16, dividerLine, DIVIDER_WIDTH, DIVIDER_HEIGHT, WHITE);
             if(lifeBar) {
-              display->drawBitmap(20, 23, lifeBarBanner, LIFEBAR_BANNER_WIDTH, LIFEBAR_BANNER_HEIGHT, WHITE);
-              display->drawBitmap(2, 37, lifeBarSmall, LIFEBAR_SMALL_WIDTH, LIFEBAR_SMALL_HEIGHT, WHITE);
+              canvas->drawBitmap(20, 23, lifeBarBanner, LIFEBAR_BANNER_WIDTH, LIFEBAR_BANNER_HEIGHT, WHITE);
+              canvas->drawBitmap(2, 37, lifeBarSmall, LIFEBAR_SMALL_WIDTH, LIFEBAR_SMALL_HEIGHT, WHITE);
             }
-            PrintAmmo(currentAmmo);
-            PrintLife(currentLife);
             break;
         }
-        display->display();
+        if(!composingHud) display->display();
     }
 }
 
@@ -804,242 +863,68 @@ void ExtDisplay::SaveScreen(const int &status)
     }
 }
 
-void ExtDisplay::PrintAmmo(const uint &ammo)
+void ExtDisplay::PrintAmmo(uint ammo, bool unitsOnly)
 {
-    if(display != nullptr) {
-        currentAmmo = ammo;
-
-        // use the rounding error to get the left & right digits
-        uint ammoLeft = ammo / 10;
-        uint ammoRight = ammo - (ammoLeft * 10);
-
-        ammoEmpty = ammo ? false : true;
-
-        if(screenState == Screen_Mamehook_Single) {
-            display->fillRect(40, 22, (NUMBER_GLYPH_WIDTH*2)+6, NUMBER_GLYPH_HEIGHT, BLACK);
-            display->drawBitmap(40,                      22, numbers[ammoLeft],  NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
-            display->drawBitmap(40+6+NUMBER_GLYPH_WIDTH, 22, numbers[ammoRight], NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
-        } else if(screenState == Screen_Mamehook_Dual) {
-            display->fillRect(72, 22, (NUMBER_GLYPH_WIDTH*2)+6, NUMBER_GLYPH_HEIGHT, BLACK);
-            display->drawBitmap(72,                      22, numbers[ammoLeft],  NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
-            display->drawBitmap(72+6+NUMBER_GLYPH_WIDTH, 22, numbers[ammoRight], NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
-        }
-
-        display->display();
-    }
+    if(!display || (screenState != Screen_Mamehook_Single && screenState != Screen_Mamehook_Dual)) return;
+    auto *canvas = HudSurface();
+    const int left = screenState == Screen_Mamehook_Dual ? 72 : 40;
+    const int right = left + NUMBER_GLYPH_WIDTH + 6;
+    const int x = unitsOnly ? right : left;
+    const int width = right + NUMBER_GLYPH_WIDTH - x;
+    DirtyHud(x, 22, width, NUMBER_GLYPH_HEIGHT);
+    canvas->fillRect(x, 22, width, NUMBER_GLYPH_HEIGHT, BLACK);
+    if(!unitsOnly) canvas->drawBitmap(left, 22, numbers[ammo / 10], NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
+    canvas->drawBitmap(right, 22, numbers[ammo % 10], NUMBER_GLYPH_WIDTH, NUMBER_GLYPH_HEIGHT, WHITE);
 }
 
-void ExtDisplay::PrintLife(const uint &life)
+void ExtDisplay::PrintLife(uint life)
 {
-    if(display != nullptr) {
-        currentLife = life;
-        lifeEmpty = life ? false : true;
-        if(screenState == Screen_Mamehook_Single) {
-            if(lifeBar) {
-                display->fillRect(14, 37, 100, 9, BLACK);
-                display->fillRect(52, 51, 30, 8, BLACK);
-                display->fillRect(14, 37, life, 9, WHITE);
+    if(!display || (screenState != Screen_Mamehook_Single && screenState != Screen_Mamehook_Dual)) return;
+    auto *canvas = HudSurface();
+    const bool dual = screenState == Screen_Mamehook_Dual;
 
-                if(life) {
-                  display->setTextSize(1);
-                  display->setCursor(52, 51);
-                  display->setTextColor(WHITE, BLACK);
-                  display->print(life);
-                  display->println(" %");
-                }
-
-                display->display();
-            } else {
-                display->fillRect(22, 19, HEART_LARGE_WIDTH*5+4, HEART_LARGE_HEIGHT+22+HEART_LARGE_HEIGHT, BLACK);
-                switch(life) {
-                  case 9:
-                    display->drawBitmap(22, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-
-                    display->drawBitmap(30, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+1+HEART_LARGE_WIDTH, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+2+HEART_LARGE_WIDTH*2, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+3+HEART_LARGE_WIDTH*3, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 8:
-                    display->drawBitmap(22, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-
-                    display->drawBitmap(39, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(39+1+HEART_LARGE_WIDTH, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(39+2+HEART_LARGE_WIDTH*2, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 7:
-                    display->drawBitmap(22, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-
-                    display->drawBitmap(48, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(48+1+HEART_LARGE_WIDTH, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 6:
-                    display->drawBitmap(22, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-
-                    display->drawBitmap(56, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 5:
-                    display->drawBitmap(22, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+HEART_LARGE_WIDTH, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+HEART_LARGE_WIDTH*2, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+HEART_LARGE_WIDTH*3, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+HEART_LARGE_WIDTH*4, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 4:
-                    display->drawBitmap(30, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+1+HEART_LARGE_WIDTH, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+2+HEART_LARGE_WIDTH*2, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(30+3+HEART_LARGE_WIDTH*3, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 3:
-                    display->drawBitmap(39, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(39+1+HEART_LARGE_WIDTH, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(39+2+HEART_LARGE_WIDTH*2, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 2:
-                    display->drawBitmap(48, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(48+1+HEART_LARGE_WIDTH, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 1:
-                    display->drawBitmap(56, 30, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                  case 0:
-                    break;
-                  default: // 10+
-                    display->drawBitmap(22, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 19, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-
-                    display->drawBitmap(22, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+1+HEART_LARGE_WIDTH, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+2+HEART_LARGE_WIDTH*2, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+3+HEART_LARGE_WIDTH*3, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    display->drawBitmap(22+4+HEART_LARGE_WIDTH*4, 41, lifeIcoLarge, HEART_LARGE_WIDTH, HEART_LARGE_HEIGHT, WHITE);
-                    break;
-                }
-                display->display();
-            }
-        } else if(screenState == Screen_Mamehook_Dual) {
-            if(lifeBar) {
-                display->fillRect(4, 39, 55, 5, BLACK);
-                display->fillRect(20, 51, 30, 8, BLACK);
-                display->fillRect(4, 39, map(life, 0, 100, 0, 55), 5, WHITE);
-
-                if(life) {
-                  display->setTextSize(1);
-                  display->setCursor(20, 51);
-                  display->setTextColor(WHITE, BLACK);
-                  display->print(life);
-                  display->println(" %");
-                }
-
-                display->display();
-            } else {
-                display->fillRect(1, 22, HEART_SMALL_WIDTH*5, HEART_SMALL_HEIGHT+20+HEART_SMALL_HEIGHT, BLACK);
-                switch(life) {
-                  case 9:
-                    display->drawBitmap(1, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-
-                    display->drawBitmap(7, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH*2, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH*3, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 8:
-                    display->drawBitmap(1, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-
-                    display->drawBitmap(13, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(13+HEART_SMALL_WIDTH, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(13+HEART_SMALL_WIDTH*2, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 7:
-                    display->drawBitmap(1, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-
-                    display->drawBitmap(19, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(19+HEART_SMALL_WIDTH, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 6:
-                    display->drawBitmap(1, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-
-                    display->drawBitmap(25, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 5:
-                    display->drawBitmap(1, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 4:
-                    display->drawBitmap(7, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH*2, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(7+HEART_SMALL_WIDTH*3, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 3:
-                    display->drawBitmap(13, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(13+HEART_SMALL_WIDTH, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(13+HEART_SMALL_WIDTH*2, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 2:
-                    display->drawBitmap(19, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(19+HEART_SMALL_WIDTH, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 1:
-                    display->drawBitmap(25, 32, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                  case 0:
-                    break;
-                  default: // 10+
-                    display->drawBitmap(1, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 22, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-
-                    display->drawBitmap(1, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*2, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*3, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    display->drawBitmap(1+HEART_SMALL_WIDTH*4, 42, lifeIcoSmall, HEART_SMALL_WIDTH, HEART_SMALL_HEIGHT, WHITE);
-                    break;
-                }
-                display->display();
-            }
+    if(lifeBar) {
+        const int x = dual ? 4 : 14, y = dual ? 39 : 37;
+        const int width = dual ? 55 : 100, height = dual ? 5 : 9;
+        const int label = dual ? 20 : 52;
+        DirtyHud(x, y, width, 59 - y);
+        canvas->fillRect(x, y, width, height, BLACK);
+        canvas->fillRect(label, 51, 30, 8, BLACK);
+        if(life) {
+            canvas->fillRect(x, y, life * width / 100, height, WHITE);
+            canvas->setTextSize(1);
+            canvas->setCursor(label, 51);
+            canvas->setTextColor(WHITE, BLACK);
+            canvas->print(life);
+            canvas->println(" %");
         }
+        return;
+    }
+
+    // Same centred rows and glyphs for 0..10 hearts, without separate
+    // drawing routines for every possible count.
+    const int width = dual ? HEART_SMALL_WIDTH : HEART_LARGE_WIDTH;
+    const int height = dual ? HEART_SMALL_HEIGHT : HEART_LARGE_HEIGHT;
+    const int pitch = width + (dual ? 0 : 1);
+    const int left = dual ? 1 : 22, top = dual ? 22 : 19;
+    const int gap = dual ? 20 : 22;
+    const int rowWidth = pitch * 4 + width;
+    DirtyHud(left, top, rowWidth, height + gap);
+    canvas->fillRect(left, top, rowWidth, height + gap, BLACK);
+    const auto *icon = dual ? lifeIcoSmall : lifeIcoLarge;
+    auto row = [&](int count, int y) {
+        constexpr int largeLeft[] = {0, 56, 48, 39, 30, 22};
+        const int start = dual ? left + (5 - count) * pitch / 2 : largeLeft[count];
+        // The original single row of five large hearts has no spacer.
+        const int step = (!dual && life == 5) ? width : pitch;
+        for(int i = 0; i < count; ++i)
+            canvas->drawBitmap(start + i * step, y, icon, width, height, WHITE);
+    };
+    if(life > 10) life = 10;
+    if(life > 5) {
+        row(5, top);
+        row(life - 5, top + gap);
+    } else {
+        row(life, top + gap / 2);
     }
 }

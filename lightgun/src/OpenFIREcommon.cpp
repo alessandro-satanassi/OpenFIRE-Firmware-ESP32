@@ -463,7 +463,11 @@ void FW_Common::SetMode(const FW_Const::GunMode_e &newMode)
     switch(gunMode) {
     case FW_Const::GunMode_Run:
         stateFlags |= FW_Const::StateFlag_PrintPreferences;
-        // MAKE SURE EVERYTHING IS DISENGAGED:
+        // The input task is paused at the mode transition. Never replay a
+        // pending actuator command when resuming from the device menu.
+        #ifdef MAMEHOOKER
+        OF_Serial::SuspendFeedback();
+        #endif
         OF_FFB::FFBShutdown();
         buttons.ReleaseAll();
         buttons.ReportDisable();
@@ -483,11 +487,11 @@ void FW_Common::SetMode(const FW_Const::GunMode_e &newMode)
         lastSeen = 0x0F;
 
         #ifdef USES_DISPLAY
-            if(OLED.serialDisplayType == ExtDisplay::ScreenSerial_Both)
-                OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Dual);
-            else if(OF_Serial::serialMode)
-                OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Single, buttons.analogOutput);
-            else OLED.ScreenModeChange(ExtDisplay::Screen_Normal, buttons.analogOutput);
+            #ifdef MAMEHOOKER
+                OF_Serial::ServiceDisplay(true);
+            #else
+                OLED.ScreenModeChange(ExtDisplay::Screen_Normal, buttons.analogOutput);
+            #endif
 
             OLED.TopPanelUpdate("Prof: ", OF_Prefs::profiles[OF_Prefs::currentProfile].name);
         #endif // USES_DISPLAY
@@ -2232,7 +2236,11 @@ int FW_Common::SavePreferences()
     int saveResult = OF_Prefs::SaveProfiles();
 
     if(saveResult == OF_Prefs::Error_Success) {
+        #ifdef MAMEHOOKER
+        int result = OF_Serial::SaveUserToggles();
+        #else
         int result = OF_Prefs::SaveToggles();
+        #endif // MAMEHOOKER
         if(saveResult == OF_Prefs::Error_Success &&
            result != OF_Prefs::Error_Success)
              saveResult = result;

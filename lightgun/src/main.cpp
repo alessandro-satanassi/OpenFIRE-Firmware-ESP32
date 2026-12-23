@@ -1146,7 +1146,9 @@ void loop1()
             #endif
         }
 
-        if(Serial.available()) OF_Serial::SerialProcessing();
+        #ifdef MAMEHOOKER
+        OF_Serial::SerialProcessing();
+        #endif
 
         // Web configuration mode: an App can also dock through the WebSocket.
         if(OF_WebConfigModeActive && OF_Serial::AppSerialWebDockPending())
@@ -1258,7 +1260,7 @@ void loop()
     }
 
     #ifdef MAMEHOOKER
-        if(Serial.available()) OF_Serial::SerialProcessing();
+        OF_Serial::SerialProcessing();
     #endif // MAMEHOOKER
 
     // Web configuration mode: an App can also dock through the WebSocket.
@@ -1692,25 +1694,7 @@ void ExecRunMode()
                     DebugWifiEspNowDisplay();   // EN/IT: see its definition / vedi la sua definizione
                 #endif // DEBUG_WIFI_ESPNOW
                 #ifdef MAMEHOOKER
-                    // Solenoid feedback on the second core is hella wonky when ammo updates are performed there likely due to blocking I2C transactions,
-                    // so just do it here using the signal sent by it.
-                    if(OF_Serial::serialDisplayChange) {
-                        if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Ammo) {
-                            FW_Common::OLED.PrintAmmo(OF_Serial::serialAmmoCount);
-                        } else if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Life && FW_Common::OLED.lifeBar) {
-                            FW_Common::OLED.PrintLife(FW_Common::dispLifePercentage);
-                        } else if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Life) {
-                            FW_Common::OLED.PrintLife(OF_Serial::serialLifeCount);
-                        } else if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Both && FW_Common::OLED.lifeBar) {
-                            FW_Common::OLED.PrintAmmo(OF_Serial::serialAmmoCount);
-                            FW_Common::OLED.PrintLife(FW_Common::dispLifePercentage);
-                        } else if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Both) {
-                            FW_Common::OLED.PrintAmmo(OF_Serial::serialAmmoCount);
-                            FW_Common::OLED.PrintLife(OF_Serial::serialLifeCount);
-                        }
-
-                        OF_Serial::serialDisplayChange = false;
-                    }
+                    OF_Serial::ServiceDisplay();
                 #endif // MAMEHOOKER
             }
         #endif // USES_DISPLAY
@@ -1747,8 +1731,10 @@ void ExecRunMode()
             #endif
         }
 
-        // Run through serial receive buffer once this run, if it has contents.
-        if(Serial.available()) OF_Serial::SerialProcessing();
+        // Poll serial input, including a possible undelimited numeric tail.
+        #ifdef MAMEHOOKER
+        OF_Serial::SerialProcessing();
+        #endif
 
         // Web configuration mode: an App can also dock through the WebSocket.
         if(OF_WebConfigModeActive && OF_Serial::AppSerialWebDockPending())
@@ -2741,6 +2727,9 @@ void BurstFireToggle()
 void RumbleToggle()
 {
     OF_Prefs::toggles[OF_Const::rumble] = !OF_Prefs::toggles[OF_Const::rumble];
+    #ifdef MAMEHOOKER
+    OF_Serial::UserToggled(OF_Const::rumble);
+    #endif // MAMEHOOKER
     FW_Common::stateFlags |= FW_Const::StateFlag_SavePreferencesEn;  // Changed: allow saving it again in this pause.
     if(OF_Prefs::toggles[OF_Const::rumble]) {
         if(!OF_Serial::serialMode) 
@@ -2801,6 +2790,9 @@ void RumbleToggle()
 void SolenoidToggle()
 {
     OF_Prefs::toggles[OF_Const::solenoid] = !OF_Prefs::toggles[OF_Const::solenoid];                             // Toggle
+    #ifdef MAMEHOOKER
+    OF_Serial::UserToggled(OF_Const::solenoid);
+    #endif // MAMEHOOKER
     FW_Common::stateFlags |= FW_Const::StateFlag_SavePreferencesEn;  // Changed: allow saving it again in this pause.
     if(OF_Prefs::toggles[OF_Const::solenoid]) {                                          // If we turned ON this mode,
         if(!OF_Serial::serialMode)

@@ -19,6 +19,7 @@
 #define _OPENFIRESERIAL_H_
 
 #include <Arduino.h>
+#include <atomic>
 #include <unordered_map>
 #include <string_view>
 #include "OpenFIREDefines.h"
@@ -72,9 +73,6 @@ public:
     // Main routine that prints information to connected serial monitor when the gun enters Pause Mode.
     static void PrintResults();
 
-    // utility function to wait for n bytes with timeout //[ESP32_PORT] inserita da me
-    static bool Serial_available(uint8_t min = 1);
-
     #ifdef DEBUG_SERIAL
     static void PrintDebugSerial();
     #endif // DEBUG_SERIAL
@@ -85,6 +83,13 @@ public:
 
     /// @brief    Handling gun events that may have been processed in SerialProcessing
     static void SerialHandling();
+    static void SuspendFeedback();
+
+    /// @brief    Tells that the user changed a toggle by hand: a game in progress must not undo it.
+    static void UserToggled(int setting);
+
+    /// @brief    Saves the toggles without the temporary changes of the game in progress.
+    static int SaveUserToggles();
 
     // For serial mode:
     enum SerialQueueBits {
@@ -92,26 +97,21 @@ public:
         SerialQueue_SolPulse,
         SerialQueue_Rumble,
         SerialQueue_RumbPulse,
-        SerialQueue_Red,
-        SerialQueue_Green,
-        SerialQueue_Blue,
         SerialQueue_LEDPulse,
         SerialQueueBitsCount
     };
 
-    static inline bool serialMode = false;                         // Set if we're prioritizing force feedback over serial commands or not.
+    static inline std::atomic<bool> serialMode{false};                         // Set if we're prioritizing force feedback over serial commands or not.
     static inline bool serialQueue[SerialQueueBitsCount] = {false};// Array of events we've queued from the serial receipt.
-    static inline bool serialARcorrection = false;                 // 4:3 AR correction mode flag
+    static inline std::atomic<bool> serialARcorrection{false};                 // 4:3 AR correction mode flag
     static inline bool serialMappingsOffscreenShot = false;        // Marker if Offscreen Shot Mode's been enabled, for FW_Common::UpdateBindings
     static inline int  serialMappingsPedalMode = 0;                // Marker if Pedal has been remapped, for FW_Common::UpdateBindings
-    // from least to most significant bit: solenoid digital, solenoid pulse, rumble digital, rumble pulse, R/G/B direct, RGB (any) pulse.
+    // from least to most significant bit: solenoid digital, solenoid pulse, rumble digital, rumble pulse, RGB (any) pulse.
 
-    // These do get addressed by the main code
     #ifdef USES_DISPLAY
-    static inline bool serialDisplayChange = false;                // Signal of pending display update, sent by Core 2 to be used by Core 1 in dual core configs
-    static inline uint serialLifeCount = 0;		                   // Changed from uint8_t for games with life values > 255
-    static inline uint serialAmmoCount = 0;
-    #endif // USES_DISPLAY
+    // Run loop only. Force on return from pause/calibration.
+    static void ServiceDisplay(bool force = false);
+    #endif
 
     #endif // MAMEHOOKER
 
@@ -239,7 +239,8 @@ private:
 
     #ifdef LED_ENABLE
     static inline unsigned long serialLEDPulsesLastUpdate = 0;     // The timestamp of the last serial-invoked LED pulse update we iterated.
-    static inline unsigned int serialLEDPulsesLength = 2;          // How long each stage of a serial-invoked pulse rumble is, in ms.
+    static inline uint16_t ledTiming[3][2] = {}; // R2..R4, on/off in ms
+    static constexpr unsigned int serialLEDPulsesLength = 2;          // How long each stage of a serial-invoked pulse rumble is, in ms.
     static inline bool serialLEDChange = false;                    // Set on if we set an LED command this cycle.
     static inline bool serialLEDPulseRising = true;                // In LED pulse events, is it rising now? True to indicate rising, false to indicate falling; default to on for very first pulse.
     static inline uint serialLEDPulses = 0;                        // How many LED pulses are we being told to do?
@@ -247,7 +248,7 @@ private:
     static inline uint8_t serialLEDR = 0;                          // For the LED, how strong should it be?
     static inline uint8_t serialLEDG = 0;                          // Each channel is defined as three brightness values
     static inline uint8_t serialLEDB = 0;                          // So yeah.
-    static inline uint8_t serialLEDPulseColorMap = 0b00000000;     // The map of what LEDs should be pulsing (we use the rightmost three of this bitmask for R, G, or B).
+    static inline uint8_t serialLEDPulseChannel = 0;               // The channel being pulsed: 0 = R, 1 = G, 2 = B.
     #endif // LED_ENABLE
 
     #ifdef USES_RUMBLE

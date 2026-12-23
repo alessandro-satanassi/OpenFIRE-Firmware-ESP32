@@ -45,18 +45,365 @@
 
 
 #ifdef MAMEHOOKER
+namespace {
+// EN: Assembles one command at a time, even if it arrives in several pieces. No heap, no waits.
+//     A command that is already valid is executed at once; if its missing end arrives later
+//     (F0x2x1 that becomes F0x2x10, MDx1 that becomes MDx1B) it is corrected.
+// IT: Compone un comando alla volta, anche se arriva a pezzi. Niente heap, niente attese.
+//     Un comando gia' valido e' eseguito subito; se la fine arriva dopo (F0x2x1 che diventa
+//     F0x2x10, MDx1 che diventa MDx1B) viene corretto.
+struct MameReader {
+    static constexpr uint8_t DockStart = OF_Const::sDock1, DockEnd = OF_Const::sDock2;
+    uint32_t last = 0;
+    char data[5]{};       // everything but the number / tutto tranne il numero
+    uint8_t used = 0;
+    uint16_t value = 0;
+    uint8_t digits = 0;   // digits received, counted up to 3 / cifre ricevute, contate fino a 3
+    bool issued = false;  // already executed once / gia' eseguito una volta
+    bool pending = false; // something arrived since then / da allora e' arrivato altro
+    bool more = false;    // the end may still arrive / la fine puo' ancora arrivare
+    uint8_t motors = 0; // motors allowed when this F command began / motori ammessi all'inizio di questo comando F
+    static constexpr uint32_t staleMs = 50;  // discard an abandoned prefix / scarta un comando rimasto a meta'
+    static constexpr uint32_t displayMs = 2; // the display is not urgent: avoids partial values / il display non e' urgente: evita valori parziali
+
+    // EN: Late digits belong only to the current command. A device that was switched off
+    //     must not resume the request, even if it is switched on again right after.
+    // IT: Le cifre in ritardo valgono solo per il comando in corso. Un dispositivo che e' stato
+    //     spento non deve riprendere la richiesta, anche se viene riacceso subito dopo.
+    enum class Pulse : uint8_t { Ignored, Running, Resting };
+    Pulse pulse = Pulse::Ignored;
+
+    void cancel(char device) {
+        motors &= ~(1u << (device - '0'));
+    }
+    bool allowed(char device) const {
+        return motors & (1u << (device - '0'));
+    }
+    void finished(char device) {
+        if(used && pulse == Pulse::Running && data[1] == device)
+            pulse = Pulse::Resting;
+    }
+    // EN: Only a pulse that ended by itself can go on. The time of its end is kept,
+    //     so the pause before the next pulse is never shortened.
+    // IT: Prosegue solo un impulso finito da solo. L'istante della sua fine resta quello,
+    //     cosi' la pausa prima dell'impulso successivo non si accorcia mai.
+    bool extendPulse(unsigned count, unsigned &total, unsigned &index, bool &queued) {
+        if(count <= total || pulse == Pulse::Ignored) return false;
+        if(pulse == Pulse::Resting) {
+            ++index;
+            queued = true;
+            pulse = Pulse::Running;
+        }
+        if(!queued) return false;
+        total = count;
+        return true;
+    }
+
+    static bool digit(int c) { return c >= '0' && c <= '9'; }
+    static bool opcode(int c) {
+        return c == 'M' || c == 'F' || c == 'R' || c == 'S' ||
+               c == 'E' || c == 'X' || c == DockStart;
+    }
+    static bool separator(int c) {
+        return c <= 32 || c == ';' || c == ',' || c == '|';
+    }
+    // -1 invalid, 0 incomplete, 1 final, 2 valid, but its end may still arrive.
+    // -1 non valido, 0 incompleto, 1 finito, 2 valido, ma la fine puo' ancora arrivare.
+    int status(int next, uint32_t age) const {
+        const char op = data[0];
+        if(op == DockStart) return used == 1 ? 0 : (data[1] == DockEnd ? 1 : -1);
+        if(op == 'S') return 1; // S0..S6 use the configured devices, as in OpenFIRE
+        // Keep the legacy guard against stray E in text, also allow ES / ES6.
+        if(op == 'E') return (separator(next) || next == 'S') ? 1 : -1;
+        if(used < 2) return 0;
+        const char id = data[1];
+        if(op == 'X') {
+            if(id != 'I' && id != 'R') return -1;
+            return used == 2 ? 0 : (digit(data[2]) ? 1 : -1);
+        }
+        const bool hud = op == 'F' && id == 'D';
+        if(!digit(id) && !hud && !(op == 'M' && id == 'D')) return -1;
+        if(used < 3) return 0;
+        if(hud ? (data[2] != 'A' && data[2] != 'L') : data[2] != 'x') return -1;
+        if(used < 4) return 0;
+        const char action = data[3];
+        if(hud ? action != 'x' : !digit(action)) return -1;
+        if(op == 'M') {
+            const bool hasBar = id == 'D' && (action == '1' || action == '3');
+            const char suffix = hasBar ? 'B' : (id == '0' && action == '1' ? 'L' : 0);
+            if(!suffix || used == 5) return 1;
+            if(next < 0) return 2;
+            return next != suffix;
+        }
+        if(!hud && (id > '4' || action > '2')) return -1;
+        if(op == 'F' && !hud && (action == '0' || (id < '2' && action == '1'))) return 1;
+        if(!hud && used < 5) return 0;
+        if(!hud && data[4] != 'x') return -1;
+        if(!digits) return next < 0 || digit(next) ? 0 : -1;
+
+        const bool count = op == 'F' && action == '2';
+        if(count && value > 255) return -1;
+        if(digit(next)) return (count || op == 'R') && digits == 3 ? -1 : 0;
+        if(next < 0) {
+            // EN: Never change a running effect with a partial time. The next command ends it too.
+            // IT: Mai cambiare un effetto in corso con un tempo parziale. Lo chiude anche il comando successivo.
+            if(op == 'R') return age >= staleMs ? 1 : 0;
+            if(hud && age < displayMs) return 0;
+            return 2;
+        }
+        return 1; // any other character ends the number, as before / ogni altro carattere chiude il numero, come prima
+    }
+
+    // Leave the next opcode in the stream. Never consume Desktop App data
+    // following the binary dock handshake. Each call has a fixed byte budget.
+    template<class Input>
+    bool next(Input &input, int &budget, uint32_t now) {
+        for(;;) {
+            if(used) {
+                const uint32_t age = now - last;
+                const bool expired = age >= (data[0] == DockStart ? 1000u : staleMs);
+                const int c = expired ? -1 : input.peek();
+                const int state = status(c, age);
+                // EN: A late digit made the count invalid: stop the pulses this command started.
+                // IT: Una cifra in ritardo ha reso il numero non valido: ferma gli impulsi avviati da questo comando.
+                if(state < 0 && pulse == Pulse::Running) {
+                    data[3] = '0';
+                    more = false;
+                    return true;
+                }
+                if(state > 0 && pending) {
+                    more = !expired && state == 2;
+                    return true;
+                }
+                if(expired || state < 0 || state == 1) {
+                    used = 0;
+                    continue;
+                }
+                if(c < 0) return false;
+                // The R in XR is part of the player remap, not a new opcode.
+                if(opcode(c) && !(data[0] == 'X' && used == 1 && c == 'R')) {
+                    used = 0;
+                    continue;
+                }
+            }
+            if(!budget) return false;
+            const int c = input.read();
+            if(c < 0) return false;
+            --budget;
+            if(!used && !opcode(c)) continue;
+            if(!used) {
+                issued = false;
+                digits = 0;
+                value = 0;
+                pulse = Pulse::Ignored;
+                if(c == 'F') motors = FW_Common::gunMode == FW_Const::GunMode_Run ? 3u : 0u;
+            }
+            // EN: The number is built digit by digit and stops at 65535: games may send long raw values.
+            // IT: Il numero si compone cifra per cifra e si ferma a 65535: i giochi possono mandare valori grezzi lunghi.
+            if(used == sizeof(data) || (used == 4 && data[0] == 'F' && data[1] == 'D')) {
+                const uint32_t n = uint32_t(value) * 10u + unsigned(c - '0');
+                value = n > UINT16_MAX ? UINT16_MAX : n;
+                if(digits < 3) ++digits;
+            } else {
+                data[used++] = char(c);
+            }
+            pending = true;
+            last = now;
+        }
+    }
+};
+
+#ifdef USES_DISPLAY
+// Only the serial parser owns these values. Publish the entire visible HUD
+// in one naturally aligned 32-bit store. No shared flags or read-modify-write.
+struct Hud {
+    uint16_t life = 0, maximum = 0;
+    uint8_t ammo = 0, type = 0;
+    bool bar = false, mister = false, rescale = false;
+    // 7 bits per visible counter, 2 for the layout, 4 independent flags.
+    static constexpr unsigned valueBits = 7, lifeShift = valueBits, typeShift = lifeShift + valueBits;
+    static constexpr uint32_t valueMask = (1u << valueBits) - 1;
+    static constexpr uint32_t barBit = 1u << 16, activeBit = 1u << 17,
+                              analogBit = 1u << 18, misterBit = 1u << 19;
+    static constexpr uint32_t layoutMask = ~((1u << typeShift) - 1);
+    static unsigned ammoOf(uint32_t w) { return w & valueMask; }
+    static unsigned lifeOf(uint32_t w) { return (w >> lifeShift) & valueMask; }
+    static unsigned typeOf(uint32_t w) { return (w >> typeShift) & 3; }
+    void mode(unsigned next, bool percent) {
+        // As in OpenFIRE, after MDx1B/MDx3B the next life value is the new 100%.
+        type = next;
+        bar = percent && (type == 1 || type == 3);
+        rescale = bar;
+        if(bar && life > maximum) maximum = life;
+    }
+    void reset() {
+        const bool keep = mister;  // MiSTer mode stays on until restart, as in OpenFIRE / resta fino al riavvio, come in OpenFIRE
+        *this = {};
+        mister = keep;
+    }
+    void setLife(unsigned n) {
+        life = n;
+        if(rescale) maximum = 0, rescale = false;
+        if(bar && life > maximum) maximum = life;
+    }
+    uint32_t pack(bool active, bool analog) const {
+        // Hidden counters stay in the producer, without waking the display.
+        const unsigned rounds = (type == 2 || type == 3) ? ammo : 0;
+        const unsigned value = (type != 1 && type != 3) ? 0u : bar ? (maximum ? 100u * life / maximum : 0u)
+                                   : (life > 10 ? 10u : life);
+        return rounds | (value << lifeShift) | (uint32_t(type) << typeShift) |
+               (bar ? barBit : 0u) | (active ? activeBit : 0u) |
+               (analog ? analogBit : 0u) | (mister ? misterBit : 0u);
+    }
+};
+#endif
+
+// EN: M6, M8 and XI change the gun settings, but only for one game. The user's own values are kept here from
+//     the first of these commands: E puts them back, and only they are saved to flash. Settings driven by a
+//     physical switch are left to the switch.
+// IT: M6, M8 e XI cambiano le impostazioni della pistola, ma solo per un gioco. I valori dell'utente si tengono
+//     qui dal primo di questi comandi: E li rimette, e solo loro si salvano in flash. Le impostazioni comandate
+//     da un interruttore fisico restano all'interruttore.
+struct UserSettings {
+    static constexpr unsigned count = 4;
+    static constexpr int toggle[count] = {OF_Const::solenoid, OF_Const::rumble, OF_Const::autofire, OF_Const::rumbleFF};
+    static constexpr int switches[count - 1] = {OF_Const::solenoidSwitch, OF_Const::rumbleSwitch, OF_Const::autofireSwitch};
+    uint8_t user = 0; // one bit per setting / un bit per impostazione
+    bool kept = false;
+
+    static uint8_t now() {
+        uint8_t bits = OF_FFB::burstFireActive << count | OF_FFB::autofireDoubleLengthWait << (count + 1);
+        for(unsigned i = 0; i < count; ++i) bits |= OF_Prefs::toggles[toggle[i]] << i;
+        return bits;
+    }
+    static void apply(uint8_t bits) {
+        OF_FFB::burstFireActive = bits >> count & 1;
+        OF_FFB::autofireDoubleLengthWait = bits >> (count + 1) & 1;
+        for(unsigned i = 0; i < count; ++i)
+            if(i == count - 1 || OF_Prefs::pins[switches[i]] < 0) OF_Prefs::toggles[toggle[i]] = bits >> i & 1;
+    }
+    void keep() { // before a command of the game / prima di un comando del gioco
+        if(!kept) user = now(), kept = true;
+    }
+    void restore() {
+        if(kept) apply(user), kept = false;
+    }
+};
+
+MameReader reader;
+UserSettings userSettings;
+#ifdef USES_DISPLAY
+static_assert(ExtDisplay::ScreenSerial_None == 0 && ExtDisplay::ScreenSerial_Life == 1 &&
+              ExtDisplay::ScreenSerial_Ammo == 2 && ExtDisplay::ScreenSerial_Both == 3,
+              "Keep the MDx0..3 wire codes in sync with ExtDisplay");
+Hud hud;
+std::atomic<uint32_t> publishedHud{0};
+#endif
+}
+
+#ifdef USES_DISPLAY
+void OF_Serial::ServiceDisplay(bool force)
+{
+    // One writer, one complete snapshot. Only the display task touches OLED.
+    static uint32_t shown = 0;
+    const uint32_t word = publishedHud.load(std::memory_order_relaxed);
+    auto &oled = FW_Common::OLED;
+    if(force && !(word & Hud::activeBit) && !Hud::typeOf(word)) {
+        // Unchanged normal startup path. Allocate no HUD image until needed.
+        oled.serialDisplayType = ExtDisplay::ScreenSerial_None;
+        oled.lifeBar = false;
+        oled.mister = word & Hud::misterBit;
+        oled.ScreenModeChange(ExtDisplay::Screen_Normal, FW_Common::buttons.analogOutput);
+        shown = word;
+        return;
+    }
+    if(force || word != shown) {
+        const uint32_t changed = word ^ shown;
+        const bool redraw = force || (changed & Hud::layoutMask);
+        const unsigned type = Hud::typeOf(word);
+        const unsigned ammo = Hud::ammoOf(word);
+        const unsigned life = Hud::lifeOf(word);
+        oled.BeginHud();
+        if(redraw) {
+            oled.serialDisplayType = type;
+            oled.lifeBar = word & Hud::barBit;
+            oled.mister = word & Hud::misterBit;
+            const auto screen = type == ExtDisplay::ScreenSerial_Both ? ExtDisplay::Screen_Mamehook_Dual :
+                (type || (word & Hud::activeBit)) ? ExtDisplay::Screen_Mamehook_Single : ExtDisplay::Screen_Normal;
+            oled.ScreenModeChange(screen, force ? FW_Common::buttons.analogOutput : bool(word & Hud::analogBit));
+        }
+        if((type == ExtDisplay::ScreenSerial_Ammo || type == ExtDisplay::ScreenSerial_Both) &&
+           (redraw || Hud::ammoOf(changed)))
+            oled.PrintAmmo(ammo, !redraw && ammo / 10 == Hud::ammoOf(shown) / 10);
+        if((type == ExtDisplay::ScreenSerial_Life || type == ExtDisplay::ScreenSerial_Both) &&
+           (redraw || Hud::lifeOf(changed)))
+            oled.PrintLife(life);
+        oled.EndHud();
+        shown = word;
+    }
+    // A camera tick may have arrived while drawing in RAM.
+    if(!FW_Common::irPosUpdateTick) oled.SendTile();
+}
+#endif
+
+// Called while the input task is stopped. Keep HUD data and any partial
+// display record, but never replay a pending motor command on resume.
+void OF_Serial::SuspendFeedback()
+{
+    reader.motors = 0;
+    serialQueue[SerialQueue_Solenoid] = serialQueue[SerialQueue_SolPulse] = false;
+    serialQueue[SerialQueue_Rumble] = serialQueue[SerialQueue_RumbPulse] = false;
+}
+
+// A setting changed in the pause menu becomes the user's own value, even during a game.
+// Un'impostazione cambiata nel menu di pausa diventa quella dell'utente, anche durante un gioco.
+void OF_Serial::UserToggled(int setting)
+{
+    if(!userSettings.kept) return;
+    for(unsigned i = 0; i < UserSettings::count; ++i)
+        if(UserSettings::toggle[i] == setting)
+            userSettings.user = (userSettings.user & ~(1u << i)) | OF_Prefs::toggles[setting] << i;
+}
+
+// Saves the user's own values, not those of the game in progress.
+// Salva i valori dell'utente, non quelli del gioco in corso.
+int OF_Serial::SaveUserToggles()
+{
+    if(!userSettings.kept) return OF_Prefs::SaveToggles();
+    const uint8_t game = UserSettings::now();
+    UserSettings::apply(userSettings.user);
+    const int result = OF_Prefs::SaveToggles();
+    UserSettings::apply(game);
+    return result;
+}
+
 void OF_Serial::SerialProcessing()
 {
-    // For more info about Serial commands, see the OpenFIRE repo wiki.
-
-    switch(Serial.read()) {
+    if(Serial.available() <= 0 && !(reader.used && reader.pending)) return; // nothing to do / niente da fare
+    const uint32_t now = millis();
+    int budget = 64;
+    bool publish = false;
+    while(reader.next(Serial, budget, now)) {
+        const char *cmd = reader.data;
+        const unsigned length = reader.used;
+        using Pulse = MameReader::Pulse;
+        const bool extension = reader.issued;
+        const unsigned value = reader.value;
+        reader.issued = true;
+        reader.pending = false;
+        if(!reader.more) reader.used = 0;
+        switch(cmd[0]) {
         // Start Signal
         case 'S':
           if(serialMode)
               Serial.println("SERIALREAD: Detected Serial Start command while already in Serial handoff mode!");
-          // TODO: handle the other Start line bits? this assume equiv of `S6`
           else {
+              memset(serialQueue, 0, sizeof(serialQueue));
+              #ifdef LED_ENABLE
+              memset(ledTiming, 0, sizeof(ledTiming));
+              #endif
               serialMode = true;
+              publish = true;
               OF_FFB::FFBShutdown();
 
               #ifdef USES_SOLENOID
@@ -74,20 +421,16 @@ void OF_Serial::SerialProcessing()
                   OF_RGB::LedUpdate(127, 127, 127);
               #endif // LED_ENABLE
 
-              #ifdef USES_DISPLAY
-                  // init basic display to show mamehook icon
-                  if(FW_Common::gunMode == FW_Const::GunMode_Run)
-                      FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Single, FW_Common::buttons.analogOutput);
-              #endif // USES_DISPLAY
           }
           break;
         // Modesetting Signal
         case 'M':
-          switch(Serial.read()) {
+          if(serialMode && (cmd[1] == '6' || cmd[1] == '8')) userSettings.keep();
+          switch(cmd[1]) {
               // input mode
               case '0':
-                Serial.read(); // nomf
-                switch(Serial.read()) {
+                if(cmd[3] > '2' && cmd[3] != '9') break;
+                switch(cmd[3]) {
                     case '2': // "hybrid" - just use the default m&kb mode
                     case '0': // mouse & kb 
                       FW_Common::buttons.analogOutput = false;
@@ -96,7 +439,7 @@ void OF_Serial::SerialProcessing()
                     // gamepad
                     case '1':
                       FW_Common::buttons.analogOutput = true;
-                      Gamepad16.stickRight = (Serial.peek() == 'L') ? true: false;
+                      Gamepad16.stickRight = length == 5 && cmd[4] == 'L';
                       break;
                     // official "MiSTer optimized" mode
                     case '9':
@@ -116,26 +459,17 @@ void OF_Serial::SerialProcessing()
                       LightgunButtons::ButtonDesc[FW_Const::BtnIdx_Pedal].reportCode3   = PAD_LB,
                       LightgunButtons::ButtonDesc[FW_Const::BtnIdx_Pedal2].reportCode3  = PAD_RB,
                       LightgunButtons::ButtonDesc[FW_Const::BtnIdx_Pump].reportCode3    = PAD_C;
-                      #ifdef USES_DISPLAY
-                          FW_Common::OLED.mister = true;
-                      #endif // USES_DISPLAY
                       break;
                 }
-                FW_Common::buttons.ReleaseAll();
+                if(!extension) FW_Common::buttons.ReleaseAll();
                 #ifdef USES_DISPLAY
-                    if(!serialMode && FW_Common::gunMode == FW_Const::GunMode_Run)
-                        FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Normal, FW_Common::buttons.analogOutput);
-                    else if(serialMode && FW_Common::gunMode == FW_Const::GunMode_Run &&
-                            FW_Common::OLED.serialDisplayType > ExtDisplay::ScreenSerial_None &&
-                            FW_Common::OLED.serialDisplayType < ExtDisplay::ScreenSerial_Both) {
-                        FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Single, FW_Common::buttons.analogOutput);
-                    }
-                #endif // USES_DISPLAY
+                    if(cmd[3] == '9') hud.mister = true;
+                    publish = true;
+                #endif
                 break;
               // offscreen button mode
               case '1':
-                Serial.read(); // nomf
-                switch(Serial.read()) {
+                switch(cmd[3]) {
                     // cursor in bottom left - just use disabled
                     case '1':
                     // "true offscreen shot" mode - just use disabled for now
@@ -169,8 +503,7 @@ void OF_Serial::SerialProcessing()
                 break;
               // pedal functionality
               case '2':
-                Serial.read();                                         // nomf
-                switch(Serial.read()) {
+                switch(cmd[3]) {
                     // separate button (default to original binds)
                     case '0':
                       memcpy(&LightgunButtons::ButtonDesc[FW_Const::BtnIdx_Pedal].reportType,
@@ -197,8 +530,7 @@ void OF_Serial::SerialProcessing()
                 break;
               // aspect ratio correction
               case '3':
-                Serial.read(); // nomf
-                serialARcorrection = Serial.read() - '0';
+                serialARcorrection = cmd[3] != '0';
                 if(!serialMode) {
                     if(serialARcorrection) { Serial.println("Setting 4:3 correction on!"); }
                     else { Serial.println("Setting 4:3 correction off!"); }
@@ -207,19 +539,14 @@ void OF_Serial::SerialProcessing()
               #ifdef USES_TEMP
               // temp sensor disabling (why?)
               case '4':
-                Serial.read(); // nomf
-                Serial.read();
                 break;
               #endif // USES_TEMP
               // autoreload (TODO: maybe?)
               case '5':
-                Serial.read(); // nomf
-                Serial.read();
                 break;
               // rumble only mode (enable Rumble FF)
               case '6':
-                Serial.read(); // nomf
-                switch(Serial.read()) {
+                switch(cmd[3]) {
                     // disable
                     case '0':
                       if(OF_Prefs::pins[OF_Const::solenoidSwitch] == -1 && OF_Prefs::pins[OF_Const::solenoidPin] >= 0)
@@ -234,14 +561,17 @@ void OF_Serial::SerialProcessing()
                       if(OF_Prefs::pins[OF_Const::rumblePin] >= 0) { OF_Prefs::toggles[OF_Const::rumbleFF] = true; }
                       break;
                 }
-                OF_FFB::FFBShutdown();
+                // EN: Only for the local feedback. In a session SerialHandling() drives the solenoid: switching it off
+                //     here would make it start again at once and restart its safety timer.
+                // IT: Solo per gli effetti locali. Durante la sessione il solenoide e' gestito da SerialHandling(): spegnerlo
+                //     qui lo farebbe ripartire subito e farebbe ripartire anche il suo timer di sicurezza.
+                if(!serialMode) OF_FFB::FFBShutdown();
                 break;
               #ifdef USES_SOLENOID
               // solenoid automatic mode
               case '8': {
-                Serial.read(); // Nomf the padding bit.
                 const bool burstWas = OF_FFB::burstFireActive, autofireWas = OF_Prefs::toggles[OF_Const::autofire];
-                switch(Serial.read()) {
+                switch(cmd[3]) {
                 // "auto"
                 case '1':
                     OF_FFB::burstFireActive = true;
@@ -268,33 +598,9 @@ void OF_Serial::SerialProcessing()
               #endif // USES_SOLENOID
               #ifdef USES_DISPLAY
               case 'D':
-                Serial.read(); // Nomf padding byte
-                switch(Serial.read()) {
-                    case '0':
-                      FW_Common::OLED.serialDisplayType = ExtDisplay::ScreenSerial_None;
-                      break;
-                    case '1':
-                      FW_Common::OLED.serialDisplayType = ExtDisplay::ScreenSerial_Life;
-                      break;
-                    case '2':
-                      FW_Common::OLED.serialDisplayType = ExtDisplay::ScreenSerial_Ammo;
-                      break;
-                    case '3':
-                      FW_Common::OLED.serialDisplayType = ExtDisplay::ScreenSerial_Both;
-                      break;
-                }
-                
-                if(Serial.read() == 'B') {
-                    FW_Common::OLED.lifeBar = true;
-		            FW_Common::dispMaxLife = 0;
-                } else FW_Common::OLED.lifeBar = false;
-
-                // prevent glitching if currently in pause mode
-                if(FW_Common::gunMode == FW_Const::GunMode_Run) {
-                    if(FW_Common::OLED.serialDisplayType == ExtDisplay::ScreenSerial_Both)
-                        FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Dual);
-                    else if(FW_Common::OLED.serialDisplayType > ExtDisplay::ScreenSerial_None)
-                        FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Mamehook_Single, FW_Common::buttons.analogOutput);
+                if(cmd[3] <= '3') {
+                    hud.mode(cmd[3] - '0', length == 5 && cmd[4] == 'B');
+                    publish = true;
                 }
                 break;
               #endif // USES_DISPLAY
@@ -303,75 +609,63 @@ void OF_Serial::SerialProcessing()
                 break;
           }
           break;
-        // End Signal
-        // Check to make sure that 'E' is not actually a glitched command bit
-        // by ensuring that there's no adjacent bit.
         case 'E':
-          // Either "no buffer" (-1) or any of the non-visual control bits, mainly Carriage Returns/Newlines
-          // (as Windows sends these implicitly in `echo` commands by default)
-          if(Serial.peek() <= 32) {
-              if(!serialMode) Serial.println("SERIALREAD: Detected Serial End command while Serial Handoff mode is already off!");
-              else {
-                  serialMode = false;
-                  memset(serialQueue, false, sizeof(serialQueue));
-                  serialARcorrection = false;
-                  serialMappingsOffscreenShot = false;
-                  serialMappingsPedalMode = 0;
-                  #ifdef USES_DISPLAY
-                      FW_Common::OLED.serialDisplayType = ExtDisplay::ScreenSerial_None;
-                      if(FW_Common::gunMode == FW_Const::GunMode_Run) FW_Common::OLED.ScreenModeChange(ExtDisplay::Screen_Normal, FW_Common::buttons.analogOutput);
-                  #endif // USES_DISPLAY
-                  #ifdef LED_ENABLE
-                      // Clear any stale serial LED pulses
-                      serialLEDPulseColorMap = 0b00000000;
-                      serialLEDPulses = 0;
-                      serialLEDPulsesLast = 0;
-                      serialLEDPulseRising = true;
-                      serialLEDR = 0;
-                      serialLEDG = 0;
-                      serialLEDB = 0;
-                      serialLEDChange = false;
-                      if(FW_Common::gunMode == FW_Const::GunMode_Run)
-                        OF_RGB::LedOff(); // Turn it off, and let lastSeen handle it from here.
-                  #endif // LED_ENABLE
-                  #ifdef USES_RUMBLE
-                      #ifdef ARDUINO_ARCH_ESP32
-                        analogWrite(OF_Prefs::pins[OF_Const::rumblePin], 0); // [ESP32_PORT] per ESP32
-                      #else // rp2040
-                      digitalWrite(OF_Prefs::pins[OF_Const::rumblePin], LOW);
-                      #endif
-                      serialRumbPulseStage = 0;
-                      serialRumbPulses = 0;
-                      serialRumbPulsesLast = 0;
-                      serialRumbCustomHoldLength = 0;
-                      serialRumbCustomPauseLength = 0;
-                  #endif // USES_RUMBLE
-                  #ifdef USES_SOLENOID
-                      OF_FFB::SetSolenoid(LOW);
-                      serialSolPulses = 0;
-                      serialSolPulsesLast = 0;
-                      serialSolCustomHoldLength = 0;
-                      serialSolCustomPauseLength = 0;
-                  #endif // USES_SOLENOID
-                  FW_Common::buttons.ReleaseAll();
-                  // remap back to defaults, in case they were changed
-                  FW_Common::UpdateBindings(true);
-                  Serial.println("Received end serial pulse, releasing FF override.");
-              }
+          #ifdef USES_DISPLAY
+              hud.reset();
+              publish = true;
+          #endif
+          if(!serialMode) {
+              Serial.println("SERIALREAD: Detected Serial End command while Serial Handoff mode is already off!");
               break;
           }
+          serialMode = false;
+          userSettings.restore();
+          memset(serialQueue, 0, sizeof(serialQueue));
+          serialARcorrection = false;
+          serialMappingsOffscreenShot = false;
+          serialMappingsPedalMode = 0;
+          #ifdef LED_ENABLE
+              memset(ledTiming, 0, sizeof(ledTiming));
+              serialLEDPulses = serialLEDPulsesLast = 0;
+              serialLEDPulseRising = true;
+              serialLEDR = serialLEDG = serialLEDB = 0;
+              serialLEDChange = false;
+              if(FW_Common::gunMode == FW_Const::GunMode_Run) OF_RGB::LedOff();
+          #endif
+          #ifdef USES_RUMBLE
+              if(OF_Prefs::pins[OF_Const::rumblePin] >= 0) {
+                  #ifdef ARDUINO_ARCH_ESP32
+                  analogWrite(OF_Prefs::pins[OF_Const::rumblePin], 0);
+                  #else
+                  digitalWrite(OF_Prefs::pins[OF_Const::rumblePin], LOW);
+                  #endif
+              }
+              serialRumbPulseStage = 0;
+              serialRumbPulses = serialRumbPulsesLast = 0;
+              serialRumbCustomHoldLength = serialRumbCustomPauseLength = 0;
+          #endif
+          #ifdef USES_SOLENOID
+              OF_FFB::SetSolenoid(LOW);
+              serialSolPulses = serialSolPulsesLast = 0;
+              serialSolCustomHoldLength = serialSolCustomPauseLength = 0;
+          #endif
+          FW_Common::buttons.ReleaseAll();
+          FW_Common::UpdateBindings(true);
+          // Keep the exact acknowledgement used by existing hosts.
+          Serial.println("Received end serial pulse, releasing FF override.");
           break;
-        // owo SPECIAL SETUP EH?
+        // OpenFIRE player and autofire mappings
         case 'X':
-          switch(Serial.read()) {
+          switch(cmd[1]) {
               // Set Autofire Interval Length
               case 'I':
-                OF_FFB::autofireDoubleLengthWait = Serial.read() - '0';
+                if(serialMode) userSettings.keep();
+                if(cmd[2] <= '1') OF_FFB::autofireDoubleLengthWait = cmd[2] == '1';
                 break;
               // Remap player numbers
               case 'R':
               {
-                char serialInput = Serial.read();
+                char serialInput = cmd[2];
                 if(serialInput >= '1' && serialInput <= '4') {
                     FW_Common::playerStartBtn = serialInput;
                     FW_Common::playerSelectBtn = serialInput + 4;
@@ -379,374 +673,164 @@ void OF_Serial::SerialProcessing()
                 } else Serial.println("SERIALREAD: Player remap command called, but an invalid or no slot number was declared!");
                 break;
               }
-              default:
-                Serial.println("SERIALREAD: Internal setting cmd detected, but not valid!");
-                Serial.println("Internally recognized commands are:");
-                Serial.println("I(nterval Autofire)0/1 / R(emap)1/2/3/4");
-                break;
           }
           // End of 'X'
           break;
-        // Enter Docked Mode
         case OF_Const::sDock1:
-          // Dock on the serial link, unless an App (e.g. a page over WiFi in web
-          // configuration mode) is already docked.
-          if(Serial_available(1) && Serial.read() == OF_Const::sDock2 && !appSerialSessionActive)
-            AppSerialEnterDockedMode(WebAppLink::SerialPort);
-          break;
-        // Force Feedback
-        case 'F':
-          switch(Serial.read()) {
-              #ifdef USES_SOLENOID
-              // Solenoid bits
-              case '0':
-                Serial.read(); // nomf the padding
-                switch(Serial.read()) {
-                // Solenoid "on" command
-                case '1':
-                    #ifdef USES_TEMP
-                    // block every other signal if temp is at warning threshold
-                    if(OF_Prefs::pins[OF_Const::tempPin] > -1) {
-                        switch(OF_FFB::tempStatus) {
-                        case OF_FFB::Temp_Safe:
-                            serialQueue[SerialQueue_Solenoid] = true;
-                            break;
-                        case OF_FFB::Temp_Warning:
-                            if(serialSolTempBuffer) serialQueue[SerialQueue_Solenoid] = true;
-                            serialSolTempBuffer = !serialSolTempBuffer;
-                            break;
-                        case OF_FFB::Temp_Fatal:
-                        default:
-                            break;
-                        }
-                    } else 
-                    #endif // USES_TEMP
-                    serialQueue[SerialQueue_Solenoid] = true;
-                    break;
-                // Solenoid "pulse" command (only if not already pulsing)
-                case '2':
-                    if(!serialQueue[SerialQueue_SolPulse]) {
-                        Serial.read(); // nomf the padding bit.
-                        if(Serial.peek() >= '0' & Serial.peek() <= '9') {
-                            serialQueue[SerialQueue_SolPulse] = true;
-                            char serialInputS[4] = {0,0,0,0};
-                            for(uint n = 0; n < 3; ++n) {
-                                serialInputS[n] = Serial.read();
-                                if(Serial.peek() < '0' || Serial.peek() > '9')
-                                    break;
-                            }
-                            serialSolPulses = atoi(serialInputS);
-                            if(!serialSolPulses) serialSolPulses++;
-                            serialSolPulsesLast = 0;
-                        }
-                    }
-                    break;
-                // Solenoid "off" command
-                case '0':
-                    serialQueue[SerialQueue_Solenoid] = false, serialQueue[SerialQueue_SolPulse] = false;
-                    break;
-                }
-                break;
-              #endif // USES_SOLENOID
-              #ifdef USES_RUMBLE
-              // Rumble bits
-              case '1':
-                Serial.read(); // nomf the padding
-                switch(Serial.read()) {
-                // Rumble "on" command
-                case '1':
-                    serialQueue[SerialQueue_Rumble] = true;
-                    break;
-                // Rumble "pulse" command (only if not already pulsing)
-                case '2':
-                    if(!serialQueue[SerialQueue_RumbPulse]) {
-                        Serial.read(); // nomf the padding
-                        if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                            serialQueue[SerialQueue_RumbPulse] = true;
-                            char serialInputS[4] = {0,0,0,0};
-                            for(uint n = 0; n < 3; ++n) {
-                                serialInputS[n] = Serial.read();
-                                if(Serial.peek() < '0' || Serial.peek() > '9')
-                                    break;
-                            }
-                            serialRumbPulses = atoi(serialInputS);
-                            if(!serialRumbPulses) serialRumbPulses++;
-                            serialRumbPulsesLast = 0;
-                        }
-                    }
-                    break;
-                // Rumble "off" command
-                case '0':
-                    serialQueue[SerialQueue_Rumble] = false, serialQueue[SerialQueue_RumbPulse] = false;
-                    break;
-                }
-                break;
-              #endif // USES_RUMBLE
-              #ifdef LED_ENABLE
-              // LED Red bits
-              case '2':
-                Serial.read(); // nomf the padding
-                switch(Serial.read()) {
-                // LED Red "static on" command
-                case '1':
-                    Serial.read(); // nomf
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        serialLEDChange = true;
-                        serialQueue[SerialQueue_Red] = true;
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
-                        // Static emitting overrides pulse bits
-                        serialLEDR = atoi(serialInputS);
-                        serialQueue[SerialQueue_LEDPulse] = false;
-                        serialLEDPulseColorMap = 0;
-                    }
-                    break;
-                // LED Red "pulse" command (only if not already pulsing)
-                case '2':
-                    if(!serialQueue[SerialQueue_LEDPulse]) {
-                        Serial.read(); // nomf
-                        if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                            serialLEDChange = true, serialQueue[SerialQueue_LEDPulse] = true,
-                            serialLEDPulseColorMap = 0b00000001; // Set the R LED as the one pulsing only (overwrites the others).
-                            char serialInputS[4] = {0,0,0,0};
-                            for(uint n = 0; n < 3; ++n) {
-                                serialInputS[n] = Serial.read();
-                                if(Serial.peek() < '0' || Serial.peek() > '9')
-                                    break;
-                            }
-                            serialLEDPulses = atoi(serialInputS);
-                            serialLEDPulsesLast = 0;
-                        }
-                    }
-                    break;
-                // LED Red "off" command
-                case '0':
-                    serialLEDChange = true, serialQueue[SerialQueue_Red] = false, serialQueue[SerialQueue_LEDPulse] = false,
-                    serialLEDR = 0, serialLEDPulseColorMap = 0;
-                    break;
-                }
-                break;
-              // LED Green bits
-              case '3':
-                Serial.read(); // nomf the padding
-                switch(Serial.read()) {
-                // LED Green "static on" command
-                case '1':
-                    Serial.read(); // nomf
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        serialLEDChange = true, serialQueue[SerialQueue_Green] = true;
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
-                        serialLEDG = atoi(serialInputS);
-                        serialQueue[SerialQueue_LEDPulse] = false, serialLEDPulseColorMap = 0;
-                    }
-                    break;
-                // LED Green "pulse" command (only if not already pulsing)
-                case '2':
-                    if(!serialQueue[SerialQueue_LEDPulse]) {
-                        Serial.read(); // nomf
-                        if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                            serialLEDChange = true, serialQueue[SerialQueue_LEDPulse] = true,
-                            serialLEDPulseColorMap = 0b00000010; // Set the G LED as the one pulsing only (overwrites the others).
-                            char serialInputS[4] = {0,0,0,0};
-                            for(uint n = 0; n < 3; ++n) {
-                                serialInputS[n] = Serial.read();
-                                if(Serial.peek() < '0' || Serial.peek() > '9')
-                                    break;
-                            }
-                            serialLEDPulses = atoi(serialInputS);
-                            serialLEDPulsesLast = 0;
-                        }
-                    }
-                    break;
-                // LED Green "off" command
-                case '0':
-                    serialLEDChange = true,
-                    serialQueue[SerialQueue_Green] = false, serialQueue[SerialQueue_LEDPulse] = false,
-                    serialLEDG = 0, serialLEDPulseColorMap = 0;
-                    break;
-                }
-                break;
-              // LED Blue bits
-              case '4':
-                Serial.read(); // nomf the padding
-                switch(Serial.read()) {
-                // LED Blue "static on" command
-                case '1':
-                    Serial.read(); // nomf
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        serialLEDChange = true, serialQueue[SerialQueue_Blue] = true;
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
-                        serialLEDB = atoi(serialInputS);
-                        serialQueue[SerialQueue_LEDPulse] = false;
-                        serialLEDPulseColorMap = 0;
-                    }
-                    break;
-                // LED Blue "pulse" command (only if not already pulsing)
-                case '2':
-                    if(!serialQueue[SerialQueue_LEDPulse]) {
-                        Serial.read(); // nomf
-                        if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                            serialLEDChange = true, serialQueue[SerialQueue_LEDPulse] = true,
-                            serialLEDPulseColorMap = 0b00000100; // Set the B LED as the one pulsing only (overwrites the others).
-                            char serialInputS[4] = {0,0,0,0};
-                            for(uint n = 0; n < 3; ++n) {
-                                serialInputS[n] = Serial.read();
-                                if(Serial.peek() < '0' || Serial.peek() > '9')
-                                    break;
-                            }
-                            serialLEDPulses = atoi(serialInputS);
-                            serialLEDPulsesLast = 0;
-                        }
-                    }
-                    break;
-                // LED Blue "off" command
-                case '0':
-                    serialLEDChange = true,
-                    serialQueue[SerialQueue_Blue] = false, serialQueue[SerialQueue_LEDPulse] = false,
-                    serialLEDB = 0, serialLEDPulseColorMap = 0;
-                    break;
-                }
-                break;
-              #endif // LED_ENABLE
-              #ifdef USES_DISPLAY
-              case 'D':
-                switch(Serial.read()) {
-                case 'A':
-                    Serial.read(); // nomf the padding
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
-                        serialAmmoCount = atoi(serialInputS);
-                        serialAmmoCount = constrain(serialAmmoCount, 0, 99);
-                        serialDisplayChange = true;
-                    }
-                    break;
-                case 'L':
-                    Serial.read(); // nomf the padding
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
+            if(!appSerialSessionActive) AppSerialEnterDockedMode(WebAppLink::SerialPort);
+            break;
 
-                        serialLifeCount = atoi(serialInputS);
-                        if(FW_Common::OLED.lifeBar) {
-                            if(serialLifeCount > FW_Common::dispMaxLife)
-                                FW_Common::dispMaxLife = serialLifeCount;
-                            FW_Common::dispLifePercentage = FW_Common::dispMaxLife ? (100 * serialLifeCount) / FW_Common::dispMaxLife : 0; // Calculate the Life % to show 
+        case 'F': {
+            const char device = cmd[1];
+            #ifdef USES_DISPLAY
+            if(device == 'D') {
+                if(cmd[2] == 'A') hud.ammo = value > 99 ? 99 : value;
+                else hud.setLife(value);
+                publish = true;
+                break;
+            }
+            #endif
+            // Do not arm a future session or replay a pulse after leaving pause.
+            if(!serialMode) break;
+            const char action = cmd[3];
+            if(device <= '1' && action != '0' && !reader.allowed(device)) break;
+            const unsigned pulses = value ? value : 1;
+            if(extension && action == '2') {
+                if(FW_Common::gunMode != FW_Const::GunMode_Run) continue;
+                #ifdef USES_SOLENOID
+                if(device == '0')
+                    reader.extendPulse(pulses, serialSolPulses, serialSolPulsesLast, serialQueue[SerialQueue_SolPulse]);
+                #endif
+                #ifdef USES_RUMBLE
+                if(device == '1')
+                    reader.extendPulse(pulses, serialRumbPulses, serialRumbPulsesLast, serialQueue[SerialQueue_RumbPulse]);
+                #endif
+                #ifdef LED_ENABLE
+                if(device >= '2' && reader.extendPulse(pulses, serialLEDPulses, serialLEDPulsesLast, serialQueue[SerialQueue_LEDPulse])) {
+                    serialLEDPulseChannel = device - '2';
+                    serialLEDChange = true;
+                }
+                #endif
+                continue;
+            }
+            switch(device) {
+            #ifdef USES_SOLENOID
+            case '0':
+                if(action == '0') {
+                    serialQueue[SerialQueue_Solenoid] = serialQueue[SerialQueue_SolPulse] = false;
+                } else if(FW_Common::gunMode == FW_Const::GunMode_Run) {
+                    if(action == '1') {
+                        #ifdef USES_TEMP
+                        // block every other signal if temp is at warning threshold
+                        if(OF_Prefs::pins[OF_Const::tempPin] > -1) {
+                            switch(OF_FFB::tempStatus) {
+                            case OF_FFB::Temp_Safe:
+                                serialQueue[SerialQueue_Solenoid] = true;
+                                break;
+                            case OF_FFB::Temp_Warning:
+                                if(serialSolTempBuffer) serialQueue[SerialQueue_Solenoid] = true;
+                                serialSolTempBuffer = !serialSolTempBuffer;
+                                break;
+                            case OF_FFB::Temp_Fatal:
+                            default:
+                                break;
+                            }
+                        } else
+                        #endif // USES_TEMP
+                        serialQueue[SerialQueue_Solenoid] = true;
+                        // Switching from pulse to steady ON must not restart the
+                        // safety timer or leave pulses queued after cut-off.
+                        if(serialQueue[SerialQueue_Solenoid] && serialQueue[SerialQueue_SolPulse]) {
+                            if(OF_FFB::GetSolenoid()) serialSolTimestamp = serialSolPulsesLastUpdate;
+                            serialQueue[SerialQueue_SolPulse] = false;
                         }
-                        serialDisplayChange = true;
+                    } else if(!serialQueue[SerialQueue_SolPulse] && !serialQueue[SerialQueue_Solenoid]) {
+                        serialSolPulses = pulses;
+                        serialSolPulsesLast = 0;
+                        serialQueue[SerialQueue_SolPulse] = true;
+                        if(reader.more) reader.pulse = Pulse::Running;
                     }
-                    break;
                 }
                 break;
-              #endif // USES_DISPLAY
-              #if !defined(USES_SOLENOID) && !defined(USES_RUMBLE) && !defined(LED_ENABLE)
-              default:
-                //Serial.println("SERIALREAD: Feedback command detected, but no feedback devices are built into this firmware!");
+            #endif
+            #ifdef USES_RUMBLE
+            case '1':
+                if(action == '0') {
+                    serialQueue[SerialQueue_Rumble] = serialQueue[SerialQueue_RumbPulse] = false;
+                } else if(FW_Common::gunMode == FW_Const::GunMode_Run) {
+                    if(action == '1') {
+                        serialQueue[SerialQueue_Rumble] = true;
+                        serialQueue[SerialQueue_RumbPulse] = false;
+                    } else if(!serialQueue[SerialQueue_RumbPulse] && !serialQueue[SerialQueue_Rumble]) {
+                        serialRumbPulses = pulses;
+                        serialRumbPulsesLast = 0;
+                        serialQueue[SerialQueue_RumbPulse] = true;
+                        if(reader.more) reader.pulse = Pulse::Running;
+                    }
+                }
                 break;
-              #endif
-          }
-          // End of 'F'
-          break;
-        // Custom Pulse Overrides
+            #endif
+            #ifdef LED_ENABLE
+            case '2': case '3': case '4': {
+                const unsigned ch = device - '2';
+                if(action == '2') {
+                    if(serialQueue[SerialQueue_LEDPulse]) break;
+                    serialQueue[SerialQueue_LEDPulse] = true;
+                    serialLEDPulseChannel = ch;
+                    serialLEDPulses = pulses;
+                    serialLEDPulsesLast = 0;
+                    if(reader.more) reader.pulse = Pulse::Running;
+                } else {
+                    if(serialQueue[SerialQueue_LEDPulse])
+                        serialLEDR = serialLEDG = serialLEDB = 0;
+                    serialQueue[SerialQueue_LEDPulse] = false;
+                    uint8_t &level = ch == 0 ? serialLEDR : (ch == 1 ? serialLEDG : serialLEDB);
+                    level = action == '0' ? 0 : (value > 255 ? 255 : value);
+                }
+                serialLEDChange = true;
+                break;
+            }
+            #endif
+            }
+            break;
+        }
         case 'R':
-          switch(Serial.read()) {
-              // Solenoid
-              case '0':
-                Serial.read(); // nomf
-                if(Serial.peek() >= '0' && Serial.peek() <= '2') {
-                    char serialInput = Serial.read();
-                    Serial.read(); // nomf
-                    if(Serial.peek() >= '0' && Serial.peek() <='9') {
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
+            // R*x2 (analogue override) remains reserved.
+            if(cmd[3] == '2') break;
+            switch(cmd[1]) {
+            #ifdef USES_SOLENOID
+            case '0':
+                (cmd[3] == '0' ? serialSolCustomHoldLength : serialSolCustomPauseLength) = value;
+                break;
+            #endif
+            #ifdef USES_RUMBLE
+            case '1':
+                (cmd[3] == '0' ? serialRumbCustomHoldLength : serialRumbCustomPauseLength) = value;
+                break;
+            #endif
+            #ifdef LED_ENABLE
+            case '2': case '3': case '4':
+                ledTiming[cmd[1] - '2'][cmd[3] - '0'] = value;
+                break;
+            #endif
+            }
+            break;
+        }
 
-                        switch(serialInput) {
-                        // hold length
-                        case '0':
-                            serialSolCustomHoldLength = atoi(serialInputS);
-                            break;
-                        // pause length
-                        case '1':
-                            serialSolCustomPauseLength = atoi(serialInputS);
-                            break;
-                        // analog(?)
-                        case '2':
-                        default:
-                            break;
-                        }
-                    }
-                }
-                break;
-              // Rumble
-              case '1':
-                Serial.read(); // nomf
-                if(Serial.peek() >= '0' && Serial.peek() <= '2') {
-                    char serialInput = Serial.read();
-                    Serial.read(); // nomf
-                    if(Serial.peek() >= '0' && Serial.peek() <= '9') {
-                        char serialInputS[4] = {0,0,0,0};
-                        for(uint n = 0; n < 3; ++n) {
-                            serialInputS[n] = Serial.read();
-                            if(Serial.peek() < '0' || Serial.peek() > '9')
-                                break;
-                        }
-
-                        switch(serialInput) {
-                        // hold length
-                        case '0':
-                            serialRumbCustomHoldLength = atoi(serialInputS);
-                            break;
-                        // pause length
-                        case '1':
-                            serialRumbCustomPauseLength = atoi(serialInputS);
-                            break;
-                        // analog(?)
-                        case '2':
-                        default:
-                            break;
-                        }
-                    }
-                }
-                break;
-              // LED Red
-              case '2':
-              // LED Green
-              case '3':
-              // LED Blue
-              case '4':
-              default:
-                break;
-          }
-          // End of 'R'
-          break;
+        // Coalesce consecutive HUD/colour records, but let SerialHandling see
+        // every actuator transition before consuming another one.
+        if(cmd[0] == 'F' && (cmd[1] == 'D' || (cmd[1] >= '2' && cmd[3] != '2'))) continue;
+        if(cmd[0] == 'R' || (cmd[0] == 'M' && cmd[1] == 'D')) continue;
+        break;
     }
+    #ifdef USES_DISPLAY
+    if(publish) publishedHud.store(hud.pack(serialMode, FW_Common::buttons.analogOutput),
+                                  std::memory_order_relaxed);
+    #else
+    (void)publish;
+    #endif
 }
+
 
 void OF_Serial::SerialHandling()
 {
@@ -755,13 +839,15 @@ void OF_Serial::SerialHandling()
     // Solenoid "normal" enable bits need to be monitored to ensure it isn't on for too long, and force shutdown if it is.
     // Solenoid "pulse" bits will borrow from current force feedback settings.
     // Rumble pulse bits are also something we do need to calculate ourselves.
-    // The display (if enabled) is handled in the normal Core 0 gunmode run method.
+    // The display is serviced separately by the camera task.
 
     #ifdef USES_SOLENOID
       if(OF_Prefs::toggles[OF_Const::solenoid]) {
           #ifdef USES_TEMP
-          if(OF_Prefs::pins[OF_Const::tempPin] >= 0 && OF_FFB::tempStatus == OF_FFB::Temp_Fatal)
-              serialQueue[SerialQueue_Solenoid] = false, serialQueue[SerialQueue_SolPulse] = false;  // Too hot, or sensor fault: cancel the requests (forced off below), so they do not resume by themselves once cooled.
+          if(OF_Prefs::pins[OF_Const::tempPin] >= 0 && OF_FFB::tempStatus == OF_FFB::Temp_Fatal) {
+              reader.cancel('0');
+              serialQueue[SerialQueue_Solenoid] = serialQueue[SerialQueue_SolPulse] = false;
+          }
           #endif // USES_TEMP
           // Solenoid "on" command
           if(serialQueue[SerialQueue_Solenoid]) {
@@ -782,47 +868,39 @@ void OF_Serial::SerialHandling()
                   serialSolPulsesLastUpdate = millis();                  // timestamp
               } else if(serialSolPulsesLast <= serialSolPulses) {   // Have we met the pulses quota?
                   if(OF_FFB::GetSolenoid()) {
-                      // custom hold length
-                      if(serialSolCustomHoldLength) {
-                          if(millis() - serialSolPulsesLastUpdate >= serialSolCustomHoldLength) {
-                              OF_FFB::SetSolenoid(LOW);  // Start pulsing it off.
-                              if(serialSolPulsesLast >= serialSolPulses)
-                                  serialQueue[SerialQueue_SolPulse] = false;
-                              else serialSolPulsesLast++, serialSolPulsesLastUpdate = millis();  // Timestamp our last pulse event.
-                          }
-                      // current settings hold length
-                      } else if(millis() - serialSolPulsesLastUpdate >= OF_Prefs::settings[OF_Const::solenoidOnLength]) {
-                          OF_FFB::SetSolenoid(LOW);  // Start pulsing it off.
-                          if(serialSolPulsesLast >= serialSolPulses)
+                      const uint32_t hold = serialSolCustomHoldLength ? serialSolCustomHoldLength :
+                          OF_Prefs::settings[OF_Const::solenoidOnLength];
+                      if(millis() - serialSolPulsesLastUpdate >= hold) {
+                          OF_FFB::SetSolenoid(LOW);
+                          serialSolPulsesLastUpdate = millis();
+                          if(serialSolPulsesLast >= serialSolPulses) {
                               serialQueue[SerialQueue_SolPulse] = false;
-                          else serialSolPulsesLast++, serialSolPulsesLastUpdate = millis();  // Timestamp our last pulse event.
+                              reader.finished('0');
+                          } else ++serialSolPulsesLast;
                       }
                   } else {
-                      // custom pause length
-                      if(serialSolCustomPauseLength) {
-                          if(millis() - serialSolPulsesLastUpdate >= serialSolCustomPauseLength) {
-                              OF_FFB::SetSolenoid(HIGH); // Start pulsing it on.
-                              serialSolPulsesLastUpdate = millis();          // Timestamp our last pulse event.
-                          }
-                      // current settings pause length
-                      } else if(millis() - serialSolPulsesLastUpdate >=
-                                OF_Prefs::settings[OF_Const::solenoidOffLength] << OF_FFB::autofireDoubleLengthWait ? 1 : 0) {
-                          OF_FFB::SetSolenoid(HIGH); // Start pulsing it on.
-                          serialSolPulsesLastUpdate = millis();          // Timestamp our last pulse event.
+                      const uint32_t pause = serialSolCustomPauseLength ? serialSolCustomPauseLength :
+                          (OF_Prefs::settings[OF_Const::solenoidOffLength] << (OF_FFB::autofireDoubleLengthWait ? 1 : 0));
+                      if(millis() - serialSolPulsesLastUpdate >= pause) {
+                          OF_FFB::SetSolenoid(HIGH);
+                          serialSolPulsesLastUpdate = millis();
                       }
                   }
               }
-          // Solenoid "off" command
           } else OF_FFB::SetSolenoid(LOW);
       // solenoid toggle not allowed, just force it off.
       } else {
+          reader.cancel('0');
           serialQueue[SerialQueue_Solenoid] = false, serialQueue[SerialQueue_SolPulse] = false;  // Cancel the requests, so they do not resume by themselves when the switch is turned back on.
           OF_FFB::SetSolenoid(LOW);
       }
   #endif // USES_SOLENOID
 
   #ifdef USES_RUMBLE
-      if(OF_Prefs::toggles[OF_Const::rumble]) {
+      if(OF_Prefs::pins[OF_Const::rumblePin] < 0) {
+          reader.cancel('1');
+          serialQueue[SerialQueue_Rumble] = serialQueue[SerialQueue_RumbPulse] = false;
+      } else if(OF_Prefs::toggles[OF_Const::rumble]) {
           // Rumble "on" command
           if(serialQueue[SerialQueue_Rumble]) {
               analogWrite(OF_Prefs::pins[OF_Const::rumblePin], OF_Prefs::settings[OF_Const::rumbleStrength]); // turn/keep it on.
@@ -848,9 +926,11 @@ void OF_Serial::SerialHandling()
                               #else //rp2040
                               digitalWrite(OF_Prefs::pins[OF_Const::rumblePin], LOW);
                               #endif
-                              if(serialRumbPulsesLast >= serialRumbPulses)
+                              serialRumbPulsesLastUpdate = millis();
+                              if(serialRumbPulsesLast >= serialRumbPulses) {
                                   serialQueue[SerialQueue_RumbPulse] = false;
-                              else serialRumbPulsesLast++, serialRumbPulsesLastUpdate = millis();  // Timestamp our last pulse event.
+                                  reader.finished('1');
+                              } else ++serialRumbPulsesLast;
                           }
                       } else if(millis() - serialRumbPulsesLastUpdate > serialRumbCustomPauseLength) {
                           serialRumbPulseStage = 0;
@@ -901,6 +981,7 @@ void OF_Serial::SerialHandling()
                 #endif        
       // Rumble disabled, not allowed to be on
       } else {
+                reader.cancel('1');
                 serialQueue[SerialQueue_Rumble] = false, serialQueue[SerialQueue_RumbPulse] = false;  // Cancel the requests, so they do not resume by themselves when the switch is turned back on.
                 #ifdef ARDUINO_ARCH_ESP32
                     analogWrite(OF_Prefs::pins[OF_Const::rumblePin], 0); // [ESP32_PORT] per ESP32
@@ -910,78 +991,45 @@ void OF_Serial::SerialHandling()
       }
   #endif // USES_RUMBLE
 
-  #ifdef LED_ENABLE
-    if(serialLEDChange) {                                     // Has the LED command state changed?
-        // LED "pulse" command
+    #ifdef LED_ENABLE
+    if(serialLEDChange) {
         if(serialQueue[SerialQueue_LEDPulse]) {
-            // LED pulsing start
-            if(!serialLEDPulsesLast) {                        // Are we just starting?
-                serialQueue[SerialQueue_Red] = false, serialQueue[SerialQueue_Green] = false, serialQueue[SerialQueue_Blue] = false;
-                serialLEDPulsesLast = 1;                           // Set that we have started.
-                serialLEDPulseRising = true;                       // Set the LED cycle to rising.
-                // Reset all the LEDs to zero, the color map will tell us which one to focus on.
-                serialLEDR = 0, serialLEDG = 0, serialLEDB = 0;
-            // LED pulsing processing
-            } else if(serialLEDPulsesLast <= serialLEDPulses) {
-                if(millis() - serialLEDPulsesLastUpdate > serialLEDPulsesLength) { // have we waited enough time between pulse stages?
-                    switch(serialLEDPulseColorMap) {           // Check the color map
-                        case 0b00000001:                       // Basically for R, G, or B,
-                            if(serialLEDPulseRising) {
-                                serialLEDR += 3;                   // Set the LED value up by three (it's easiest to do blindly like this without over/underflowing tbh)
-                                if(serialLEDR == 255)       // If we've reached the max value,
-                                    serialLEDPulseRising = false;  // Set that we're in the falling state now.
-                            } else {
-                                serialLEDR -= 3;                   // Decrement the value.
-                                if(serialLEDR == 0) {         // If the LED value has reached the lowest point,
-                                    serialLEDPulseRising = true;   // Set that we should be in the rising part of a new cycle.
-                                    serialLEDPulsesLast++;         // This was a pulse cycle, so increment that.
-                                }
-                            }
-                            serialLEDPulsesLastUpdate = millis(); // Timestamp this event.
-                            break;                             // And get out.
-                        case 0b00000010:
-                            if(serialLEDPulseRising) {
-                                serialLEDG += 3;
-                                if(serialLEDG == 255)
-                                    serialLEDPulseRising = false;
-                            } else {
-                                serialLEDG -= 3;
-                                if(serialLEDG == 0) {
-                                    serialLEDPulseRising = true;
-                                    serialLEDPulsesLast++;
-                                }
-                            }
-                            serialLEDPulsesLastUpdate = millis();
-                            break;
-                        case 0b00000100:
-                            if(serialLEDPulseRising) {
-                                serialLEDB += 3;
-                                if(serialLEDB == 255)
-                                    serialLEDPulseRising = false;
-                            } else {
-                                serialLEDB -= 3;
-                                if(serialLEDB == 0) {
-                                    serialLEDPulseRising = true;
-                                    serialLEDPulsesLast++;
-                                }
-                            }
-                            serialLEDPulsesLastUpdate = millis();
-                            break;
+            const unsigned ch = serialLEDPulseChannel;
+            uint8_t &level = ch == 0 ? serialLEDR : (ch == 1 ? serialLEDG : serialLEDB);
+            const auto &timing = ledTiming[ch];
+            const bool custom = timing[0] || timing[1];
+            const uint32_t now = millis();
+            if(!serialLEDPulsesLast) {
+                serialLEDR = serialLEDG = serialLEDB = 0;
+                serialLEDPulsesLast = 1;
+                serialLEDPulseRising = !custom;
+                serialLEDPulsesLastUpdate = now;
+                // Emit the first step now, before another colour can replace it.
+                level = custom ? 255 : 3;
+                OF_RGB::LedUpdate(serialLEDR, serialLEDG, serialLEDB);
+            } else {
+                const uint16_t interval = timing[serialLEDPulseRising ? 1 : 0];
+                if(now - serialLEDPulsesLastUpdate >= (interval ? interval : serialLEDPulsesLength + 1)) {
+                    serialLEDPulsesLastUpdate = now;
+                    if(custom) level = serialLEDPulseRising ? 255 : 0;
+                    else level += serialLEDPulseRising ? 3 : -3;
+                    if(level == 255) serialLEDPulseRising = false;
+                    if(!level) {
+                        serialLEDPulseRising = true;
+                        if(serialLEDPulsesLast >= serialLEDPulses) {
+                            serialQueue[SerialQueue_LEDPulse] = false;
+                            serialLEDChange = false;
+                            reader.finished(char('2' + ch));
+                        } else ++serialLEDPulsesLast;
                     }
-                    // Then, commit the changed value.
                     OF_RGB::LedUpdate(serialLEDR, serialLEDG, serialLEDB);
                 }
-            // LED pulsing finishing
-            } else serialLEDPulseColorMap = 0b00000000, serialQueue[SerialQueue_LEDPulse] = false;
-        // Any LED static bits
-        } else if(serialQueue[SerialQueue_Red] ||           // Are either the R,
-                  serialQueue[SerialQueue_Green] ||         // G,
-                  serialQueue[SerialQueue_Blue]) {          // OR B digital bits set to on?
-            // Command the LED to change/turn on with the values serialProcessing set for us.
-            OF_RGB::LedUpdate(serialLEDR, serialLEDG, serialLEDB);
-            serialLEDChange = false;                               // Set the bit to off.
-        // LEDs off
-        } else OF_RGB::LedOff(), serialLEDChange = false;     // We've done the change, so set it off to reduce redundant LED updates.
+            }
+        } else {
+            if(serialLEDR || serialLEDG || serialLEDB) OF_RGB::LedUpdate(serialLEDR, serialLEDG, serialLEDB);
+            else OF_RGB::LedOff();
+            serialLEDChange = false;
+        }
     }
     #endif // LED_ENABLE
 }
@@ -1020,6 +1068,9 @@ uint8_t OF_Serial::AppSerialNextSequence()
 
 void OF_Serial::AppSerialSessionBegin()
 {
+    #ifdef MAMEHOOKER
+    userSettings.restore(); // the App reads and edits the user's own values / l'App legge e modifica i valori dell'utente
+    #endif // MAMEHOOKER
     appSerialSessionActive = true;
     appSerialRxLength = 0;
     appSerialRxTimestamp = 0;
@@ -2447,18 +2498,6 @@ void OF_Serial::PrintDebugSerial()
     }
 }
 #endif // DEBUG_SERIAL
-
-bool OF_Serial::Serial_available(uint8_t min) 
-{
-    // in futuro valutare di togliere questa funzione
-    // Used by SerialProcessing(), which reads the serial port (not the App session link).
-    if ((Serial.available() >= min)) return true;
-    else {
-        unsigned long timer_out = millis();
-        while ((Serial.available() < min) && (millis() - timer_out < 1000)) yield();
-        return Serial.available() >= min ? true : false;
-    }
-}
 
 // ============ [ESP32_PORT] ============
 // restore Serial after it was redefined for serial connections / ripristino di Serial dopo definizione per connessione seriali ==============
