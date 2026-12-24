@@ -457,6 +457,15 @@ size_t Keyboard_::write(const uint8_t *buffer, size_t size)
  Gamepad16_::Gamepad16_(void) {}
 
 void Gamepad16_::moveCam(uint16_t origX, uint16_t origY) {
+  #if defined(ARDUINO_ARCH_ESP32) && defined(OPENFIRE_WIRELESS_ENABLE) && defined(OPENFIRE_WIRELESS_DEVICE_ESPNOW) && defined(OPENFIRE_USE_ESPNOW_UNIFIED_PACKET)
+  // EN: Wireless to the dongle: a steady aim sends nothing, as with the mouse. The dongle would drop the copy anyway, and
+  //     WirelessHidRepeat() (main.cpp) covers a lost packet. Compared with the report itself: after releaseAll() the aim goes out again.
+  // IT: Wireless verso il dongle: a mira ferma non si invia nulla, come con il mouse. Il dongle scarterebbe comunque la copia, e
+  //     WirelessHidRepeat() (main.cpp) copre un pacchetto perso. Confronto con il report stesso: dopo releaseAll() la mira riparte.
+  if(TinyUSBDevices.onBattery &&
+     (stickRight ? gamepad16Report.x : gamepad16Report.rx) == map(origX, 0, 32767, -32767, 32767) &&
+     (stickRight ? gamepad16Report.y : gamepad16Report.ry) == map(origY, 0, 32767, -32767, 32767)) return;
+  #endif
   if(stickRight) {
       gamepad16Report.x = map(origX, 0, 32767, -32767, 32767);
       gamepad16Report.y = map(origY, 0, 32767, -32767, 32767);

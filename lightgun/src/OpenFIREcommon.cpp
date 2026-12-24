@@ -2065,8 +2065,13 @@ void FW_Common::PrintIrError()
     }
 
     if(millis() - camWarningTimestamp > CAM_WARNING_INTERVAL) {
-        if(!OF_Serial::AppSerialSendEvent(OF_Const::sError, &error, 1))
+        if(!OF_Serial::AppSerialSendEvent(OF_Const::sError, &error, 1)) {
+            // EN: Text for debugging only: over the wireless link every send also restarts the standby timeout.
+            // IT: Testo solo per il debug: in wireless ogni invio fa anche ripartire il tempo di standby.
+            #ifdef DEBUG_SERIAL
             Serial.println("CAMERROR: Not available");
+            #endif // DEBUG_SERIAL
+        }
         camWarningTimestamp = millis();
     }
 }
