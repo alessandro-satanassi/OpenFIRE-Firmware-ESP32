@@ -100,6 +100,7 @@ struct MameReader {
     }
 
     static bool digit(int c) { return c >= '0' && c <= '9'; }
+    static bool isX(int c) { return (c | 32) == 'x'; } // x or X, as before / x o X, come prima
     static bool opcode(int c) {
         return c == 'M' || c == 'F' || c == 'R' || c == 'S' ||
                c == 'E' || c == 'X' || c == DockStart;
@@ -124,10 +125,10 @@ struct MameReader {
         const bool hud = op == 'F' && id == 'D';
         if(!digit(id) && !hud && !(op == 'M' && id == 'D')) return -1;
         if(used < 3) return 0;
-        if(hud ? (data[2] != 'A' && data[2] != 'L') : data[2] != 'x') return -1;
+        if(hud ? (data[2] != 'A' && data[2] != 'L') : !isX(data[2])) return -1;
         if(used < 4) return 0;
         const char action = data[3];
-        if(hud ? action != 'x' : !digit(action)) return -1;
+        if(hud ? !isX(action) : !digit(action)) return -1;
         if(op == 'M') {
             const bool hasBar = id == 'D' && (action == '1' || action == '3');
             const char suffix = hasBar ? 'B' : (id == '0' && action == '1' ? 'L' : 0);
@@ -138,11 +139,14 @@ struct MameReader {
         if(!hud && (id > '4' || action > '2')) return -1;
         if(op == 'F' && !hud && (action == '0' || (id < '2' && action == '1'))) return 1;
         if(!hud && used < 5) return 0;
-        if(!hud && data[4] != 'x') return -1;
+        // EN: Raw game values such as F1x255 have a digit instead of the second x: skipped, as before.
+        // IT: I valori grezzi dei giochi, come F1x255, hanno una cifra al posto della seconda x: si salta, come prima.
+        const bool raw = op == 'F' && !hud && digit(data[4]);
+        if(!hud && !raw && !isX(data[4])) return -1;
         if(!digits) return next < 0 || digit(next) ? 0 : -1;
 
         const bool count = op == 'F' && action == '2';
-        if(count && value > 255) return -1;
+        if(count && value > 255 && !raw) return -1; // a raw value is not a count: see pulses / un valore grezzo non e' un conteggio: vedi pulses
         if(digit(next)) return (count || op == 'R') && digits == 3 ? -1 : 0;
         if(next < 0) {
             // EN: Never change a running effect with a partial time. The next command ends it too.
@@ -163,6 +167,8 @@ struct MameReader {
                 const uint32_t age = now - last;
                 const bool expired = age >= (data[0] == DockStart ? 1000u : staleMs);
                 const int c = expired ? -1 : input.peek();
+                // F0x2 followed by XI1 or XR2: that X starts a new command / quella X inizia un nuovo comando
+                if(used == 5 && !digits && data[4] == 'X' && (c == 'I' || c == 'R')) data[0] = 'X', used = 1;
                 const int state = status(c, age);
                 // EN: A late digit made the count invalid: stop the pulses this command started.
                 // IT: Una cifra in ritardo ha reso il numero non valido: ferma gli impulsi avviati da questo comando.
@@ -180,8 +186,8 @@ struct MameReader {
                     continue;
                 }
                 if(c < 0) return false;
-                // The R in XR is part of the player remap, not a new opcode.
-                if(opcode(c) && !(data[0] == 'X' && used == 1 && c == 'R')) {
+                // The R in XR and a capital X used as separator (F0X1) are not new opcodes.
+                if(opcode(c) && !(data[0] == 'X' ? used == 1 && c == 'R' : used >= 2 && c == 'X')) {
                     used = 0;
                     continue;
                 }
@@ -353,6 +359,9 @@ void OF_Serial::SuspendFeedback()
     reader.motors = 0;
     serialQueue[SerialQueue_Solenoid] = serialQueue[SerialQueue_SolPulse] = false;
     serialQueue[SerialQueue_Rumble] = serialQueue[SerialQueue_RumbPulse] = false;
+    #ifdef LED_ENABLE
+    if(serialMode) serialLEDChange = true; // show the game's colour again on return / al ritorno rimette il colore del gioco
+    #endif // LED_ENABLE
 }
 
 // A setting changed in the pause menu becomes the user's own value, even during a game.
@@ -694,7 +703,7 @@ void OF_Serial::SerialProcessing()
             if(!serialMode) break;
             const char action = cmd[3];
             if(device <= '1' && action != '0' && !reader.allowed(device)) break;
-            const unsigned pulses = value ? value : 1;
+            const unsigned pulses = value > 255 ? 255 : (value ? value : 1);
             if(extension && action == '2') {
                 if(FW_Common::gunMode != FW_Const::GunMode_Run) continue;
                 #ifdef USES_SOLENOID
