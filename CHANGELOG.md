@@ -16,6 +16,36 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [7.2.1] - 2026-12-24
+
+### Changed
+
+* **Life and ammo on the gun display (force feedback programs such as MAMEHOOKER):** the counters are now prepared in memory and only the parts that change are sent to the OLED display, a little at a time between two camera readings. Updating the display no longer holds up the aim.
+* **Less radio traffic in gamepad mode:** playing through the dongle with the aim still, the gun no longer sends the same position again and again, as already happens in mouse mode. Buttons and stick are always sent at once, also with the aim still. With the USB cable nothing changes.
+* Updated library: LovyanGFX 1.3.2 (lightgun, dongle, scope and Scope Dongle).
+
+### Fixed
+
+* **Force feedback programs (MAMEHOOKER and similar):**
+  * A command that reaches the gun in two pieces is now put back together. Before, it could be lost or read with a wrong number: a recoil or a rumble that did not start or did not stop, or wrong life, ammo and LED colours.
+  * Recoil and rumble requested before or during the pause no longer start by themselves when you return to the game. The LEDs take the colour of the game again.
+  * The settings changed by a game with `M6`, `M8` and `XI` (rumble only, autofire, autofire interval) now last until the end of that game: then your own settings come back. Saving during a game stores your settings, not those of the game. What you change yourself in the pause menu stays.
+  * Changing mode with `M6` during a recoil no longer makes it start again.
+  * The end command `E` is also recognized when it is followed by `;`, `,` or `|`.
+  * The pulse times of the LEDs (`R2`, `R3` and `R4`) are now applied; before, they were ignored.
+* **Scope not reconnecting after standby:** after waking up with the gun, the scope could stay on `SEARCH P1` until it was switched off and on again. Now it finds its Scope Dongle again.
+* **Wireless standby in gamepad mode:** on battery, the gun now goes into standby in gamepad mode too when it is not used. Before, the position sent continuously kept it awake.
+* **Wireless standby with a camera that does not answer:** the error text sent every few seconds no longer keeps the gun awake. The WebApp and the desktop App still show the camera error; the text is now only in debug builds (`DEBUG_SERIAL`).
+
+### Updating from 7.2.0
+
+* A normal update is enough: settings, pins and calibration profiles are kept, and there is no need to calibrate again.
+* Update the lightgun and, if you have it, the scope: the fixes are in these two. In the dongle and the Scope Dongle only the display library changes, in the pedal only the version number. Even so, use the same release on all your devices.
+* The configuration files of your games (ini) do not change.
+* Coming from 7.1.2 or earlier, also follow [Updating from 7.1.2](#updating-from-712) of 7.2.0.
+
+---
+
 ## [7.2.0] - 2026-12-16
 
 ### Added
@@ -213,6 +243,36 @@ Tutte le modifiche rilevanti apportate a questo progetto saranno documentate in 
 ### Modifiche
 ### Correzioni
 ### Modifiche Incompatibili
+
+---
+
+## [7.2.1] - 2026-12-24
+
+### Modifiche
+
+* **Vite e munizioni sul display della pistola (programmi di force feedback come MAMEHOOKER):** i contatori ora vengono preparati in memoria e al display OLED si mandano solo le parti che cambiano, un po' alla volta fra due letture della telecamera. L'aggiornamento del display non trattiene più la mira.
+* **Meno traffico radio in modalità gamepad:** giocando tramite il dongle a mira ferma, la pistola non invia più di continuo la stessa posizione, come già succede in modalità mouse. Pulsanti e stick partono sempre subito, anche a mira ferma. Con il cavo USB non cambia nulla.
+* Libreria aggiornata: LovyanGFX 1.3.2 (lightgun, dongle, scope e Scope Dongle).
+
+### Correzioni
+
+* **Programmi di force feedback (MAMEHOOKER e simili):**
+  * Un comando che arriva alla pistola in due pezzi ora viene ricomposto. Prima poteva andare perso o essere letto con un numero sbagliato: un rinculo o una vibrazione che non partiva o non si fermava, oppure vite, munizioni e colori dei LED sbagliati.
+  * Rinculo e vibrazione richiesti prima o durante la pausa non partono più da soli quando torni al gioco. I LED riprendono il colore del gioco.
+  * Le impostazioni cambiate da un gioco con `M6`, `M8` e `XI` (solo vibrazione, autofire, intervallo dell'autofire) ora valgono fino alla fine di quel gioco: poi tornano le tue. Se salvi durante un gioco, vengono salvate le tue impostazioni, non quelle del gioco. Quello che cambi tu dal menu di pausa resta.
+  * Cambiare modalità con `M6` durante un rinculo non lo fa più ripartire.
+  * Il comando di fine `E` viene riconosciuto anche se è seguito da `;`, `,` o `|`.
+  * I tempi degli impulsi dei LED (`R2`, `R3` e `R4`) ora vengono applicati; prima erano ignorati.
+* **Scope che non si ricollegava dopo lo standby:** dopo il risveglio insieme alla pistola, lo scope poteva restare su `SEARCH P1` finché non veniva spento e riacceso. Ora ritrova il suo Scope Dongle.
+* **Standby wireless in modalità gamepad:** a batteria la pistola ora va in standby anche in modalità gamepad, quando non la usi. Prima la posizione inviata di continuo la teneva sveglia.
+* **Standby wireless con la telecamera che non risponde:** il testo di errore inviato ogni pochi secondi non tiene più sveglia la pistola. La WebApp e l'App desktop mostrano ancora l'errore della telecamera; il testo resta solo nel firmware di debug (`DEBUG_SERIAL`).
+
+### Aggiornamento dalla 7.2.0
+
+* Basta un aggiornamento normale: impostazioni, pin e profili di calibrazione vengono mantenuti, e non serve calibrare di nuovo.
+* Aggiorna la lightgun e, se ce l'hai, lo scope: le correzioni sono in questi due. Nel dongle e nello Scope Dongle cambia solo la libreria del display, nel pedale solo il numero di versione. Usa comunque la stessa release su tutti i tuoi dispositivi.
+* I file di configurazione dei tuoi giochi (ini) non cambiano.
+* Se arrivi dalla 7.1.2 o da una versione precedente, segui anche [Aggiornamento dalla 7.1.2](#aggiornamento-dalla-712) della 7.2.0.
 
 ---
 
