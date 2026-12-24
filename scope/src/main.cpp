@@ -572,6 +572,11 @@ void setup() {
   // IT: UART con l'S3: aperta sullo stack di setup() cosi' scopeUartTask richiede poco stack, e risponde durante il logo.
   #if defined(SCOPE_UART_TX_GPIO) && defined(SCOPE_UART_RX_GPIO)
     SCOPE_UART.begin(SCOPE_UART_BAUD, SERIAL_8N1, SCOPE_UART_RX_GPIO, SCOPE_UART_TX_GPIO);
+    // EN: In light sleep the radio of the C5 stays powered (switched off, not transmitting): otherwise it loses its
+    //     calibration, which ESP-IDF loads only at power on, and after the wake-up it no longer receives any network.
+    // IT: Nel light sleep la radio del C5 resta alimentata (spenta, non trasmette): altrimenti perde la calibrazione, che
+    //     ESP-IDF carica solo all'accensione, e dopo il risveglio non riceve piu' nessuna rete.
+    esp_sleep_pd_config(ESP_PD_DOMAIN_MODEM, ESP_PD_OPTION_ON);
     scopeStartServiceTask(scopeUartTask, "scopeUart", 2048, 2);
   #endif // SCOPE_UART_TX_GPIO && SCOPE_UART_RX_GPIO
 
